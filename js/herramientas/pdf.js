@@ -458,7 +458,7 @@ const editar = {
           const caja = h('div', {
             class: 'linea-pdf', spellcheck: 'false', title: 'Haz clic para editar',
             style: `left:${x0 - 1}px;top:${y0 - 1}px;min-width:${x1 - x0 + 2}px;height:${y1 - y0 + 2}px;line-height:${y1 - y0 + 2}px;` +
-              `font-family:${cssFuente(l)};font-size:${l.tam * ESCALA}px;font-weight:${l.negrita ? 700 : 400};font-style:${l.cursiva ? 'italic' : 'normal'};color:${rgbCss(l.color)}`,
+              `font-family:${cssFuente(l)};font-size:${(l.tam / l.escala) * ESCALA}px;--ex:${(l.escala * l.escala).toFixed(4)};font-weight:${l.negrita ? 700 : 400};font-style:${l.cursiva ? 'italic' : 'normal'};color:${rgbCss(l.color)}`,
           });
           const fondoCss = colorFondo(fondo, x0, y0, x1, y1);
           const mostrar = (texto) => { caja.textContent = texto; caja.classList.add('editada'); caja.style.background = fondoCss; };

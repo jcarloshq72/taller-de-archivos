@@ -51,10 +51,25 @@ export function extraerLineas(mupdf, doc, indice) {
       texto: texto.replace(/\s+$/, ''),
       bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
       origen: cs[0].origin,
+      // Ancho real de cada letra en el original (para imitar texto comprimido o estirado)
+      // (distancia de cada letra a la siguiente: incluye el espaciado extra entre letras)
+      letras: cs.slice(0, -1).map((ch, i) => ({ c: ch.c, w: Math.hypot(cs[i + 1].origin[0] - ch.origin[0], cs[i + 1].origin[1] - ch.origin[1]) })),
       tam: cs[0].size,
       color: cs[0].color.length === 3 ? cs[0].color : cs[0].color.length === 1 ? [cs[0].color[0], cs[0].color[0], cs[0].color[0]] : [0, 0, 0],
       fuente: f.getName(),
       serif: f.isSerif(), mono: f.isMono(), negrita: f.isBold() || /bold|black|heavy|semibold/i.test(f.getName()), cursiva: f.isItalic() || /italic|oblique/i.test(f.getName()),
+      // Escala horizontal aproximada (para la vista previa en pantalla)
+      escala: (() => {
+        let real = 0, nat = 0;
+        cs.slice(0, -1).forEach((ch, i) => {
+          const gid = f.encodeCharacter(ch.c.codePointAt(0));
+          if (gid <= 0 || /\s/.test(ch.c)) return;
+          real += Math.hypot(cs[i + 1].origin[0] - ch.origin[0], cs[i + 1].origin[1] - ch.origin[1]);
+          nat += f.advanceGlyph(gid) * ch.size;
+        });
+        const k = nat > 0 ? real / nat : 1;
+        return k > 0.4 && k < 2.5 ? k : 1;
+      })(),
       horizontal: linea.horizontal,
       dir: linea.dir,
       _font: f,
@@ -70,6 +85,20 @@ function fuenteEstandar(l) {
 }
 
 const hex4 = (n) => n.toString(16).padStart(4, '0');
+const hex2 = (n) => n.toString(16).padStart(2, '0');
+
+// Codificación Windows-1252 (la "Latin" de MuPDF para fuentes simples)
+const CP1252 = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F };
+function aCp1252(texto) {
+  const r = [];
+  for (const ch of texto) {
+    const u = ch.codePointAt(0);
+    if (u < 0x80 || (u >= 0xA0 && u <= 0xFF)) r.push(u);
+    else if (CP1252[u]) r.push(CP1252[u]);
+    else return null;
+  }
+  return r;
+}
 const transformar = (m, [x, y]) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]];
 
 /**
@@ -116,26 +145,63 @@ export function aplicarEdiciones(mupdf, bytes, ediciones) {
       if (!e.texto.trim()) continue;
       let font = l._font;
       const chars = [...e.texto];
-      if (!chars.every((ch) => ch === ' ' || font.encodeCharacter(ch.codePointAt(0)) > 0)) {
+      const tiene = (f) => chars.every((ch) => ch === ' ' || f.encodeCharacter(ch.codePointAt(0)) > 0);
+      // La letra original se usa solo si sabe escribir tanto el texto original como el nuevo
+      // (si no, suele ser una fuente no incrustada o recortada, y se usa la estándar más parecida)
+      if (!tiene(font) || ![...l.texto].every((ch) => /\s/.test(ch) || font.encodeCharacter(ch.codePointAt(0)) > 0)) {
         font = new mupdf.Font(fuenteEstandar(l));
         sustituidas++;
       }
-      const clave = font.getName() + (font === l._font ? '#orig' + l.id : '');
+      // Se usa una fuente simple (1 byte por letra) si el texto cabe en Windows-1252; si no, una fuente CID.
+      const bytes1252 = aCp1252(e.texto);
+      const simple = !!bytes1252;
+      const clave = font.getName() + (font === l._font ? '#orig' + l.id : '') + (simple ? '#s' : '#c');
       let nombre = cache.get(clave);
       if (!nombre) {
         nombre = `TdA${Date.now() % 100000}F${n++}`;
-        fuentes.put(nombre, doc.addFont(font));
+        fuentes.put(nombre, simple ? doc.addSimpleFont(font, 'Latin') : doc.addFont(font));
         cache.set(clave, nombre);
       }
-      const glifos = chars.map((ch) => hex4(Math.max(0, font.encodeCharacter(ch.codePointAt(0))))).join('');
-      const tam = e.tam || l.tam;
+      const cadena = simple ? bytes1252.map(hex2).join('') : chars.map((ch) => hex4(Math.max(0, font.encodeCharacter(ch.codePointAt(0))))).join('');
+      let tam = e.tam || l.tam;
+      // Escala horizontal: el original puede estar comprimido o estirado (Tz); se imita para que quede igual
+      // Se imita cómo estaba espaciado el original: ancho_real = a·ancho_natural + b
+      // (a = escala horizontal Tz, b = espacio extra entre letras Tc), ajustado por mínimos cuadrados.
+      const pares = [];
+      for (const { c, w } of l.letras) {
+        const gid = font.encodeCharacter(c.codePointAt(0));
+        if (gid <= 0 || /\s/.test(c)) continue;
+        pares.push([font.advanceGlyph(gid) * tam, w]);
+      }
+      let k = 1, tc = 0;
+      if (pares.length) {
+        const n = pares.length, sx = pares.reduce((s, p) => s + p[0], 0), sy = pares.reduce((s, p) => s + p[1], 0);
+        const sxx = pares.reduce((s, p) => s + p[0] * p[0], 0), sxy = pares.reduce((s, p) => s + p[0] * p[1], 0);
+        const det = n * sxx - sx * sx;
+        if (n >= 3 && det > 1e-6 * n * sxx) {
+          k = (n * sxy - sx * sy) / det;
+          tc = (sy - k * sx) / n;
+        } else {
+          k = sx > 0 ? sy / sx : 1;
+        }
+        if (!(k > 0.4 && k < 2.5)) { k = sx > 0 ? sy / sx : 1; tc = 0; }
+        if (!(k > 0.4 && k < 2.5)) k = 1;
+        if (Math.abs(tc) < 0.01) tc = 0;
+        if (Math.abs(k - 1) < 0.003) k = 1;
+      }
+      // MuPDF da un tamaño "medio" T·√h cuando el texto está comprimido (h = escala horizontal),
+      // así que el tamaño real es tam/k y la escala horizontal k²; así la altura de las letras no cambia.
+      const tamReal = tam / k;
+      const escalaH = k * k * 100;
+      const espaciado = tc / (k * k); // Tc (en espacio de texto) también se ve afectado por la escala
+      tam = tamReal;
       const [r, g, b] = (e.color || l.color).map((v) => Math.max(0, Math.min(1, v)).toFixed(3));
       const [ox, oy] = transformar(aPdf, l.origen);
       // Dirección de la escritura en el espacio PDF (tiene en cuenta páginas giradas)
       const [dx0, dy0] = transformar(aPdf, [l.origen[0] + l.dir[0], l.origen[1] + l.dir[1]]);
       const ux = dx0 - ox, uy = dy0 - oy, len = Math.hypot(ux, uy) || 1;
       const cos = ux / len, sin = uy / len;
-      ops += `BT /${nombre} ${tam.toFixed(2)} Tf ${r} ${g} ${b} rg ${cos.toFixed(5)} ${sin.toFixed(5)} ${(-sin).toFixed(5)} ${cos.toFixed(5)} ${ox.toFixed(2)} ${oy.toFixed(2)} Tm <${glifos}> Tj ET\n`;
+      ops += `BT /${nombre} ${tam.toFixed(3)} Tf ${r} ${g} ${b} rg ${escalaH.toFixed(3)} Tz ${espaciado.toFixed(4)} Tc 0 Tw ${cos.toFixed(5)} ${sin.toFixed(5)} ${(-sin).toFixed(5)} ${cos.toFixed(5)} ${ox.toFixed(3)} ${oy.toFixed(3)} Tm <${cadena}> Tj ET\n`;
     }
     ops += 'Q\n';
     // Se envuelve el contenido original en q/Q para que no altere al nuevo

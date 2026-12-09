@@ -161,9 +161,10 @@ h1, h2, h3 { line-height: 1.2; }
 .hoja-pdf .canvas-container { position: absolute !important; inset: 0; box-shadow: none !important; margin: 0 !important; }
 .capa-texto { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .hoja-pdf.modo-texto .capa-texto { pointer-events: auto; }
-.linea-pdf { position: absolute; white-space: pre; cursor: text; border-radius: 2px; outline: none; padding: 0 1px; box-sizing: content-box; }
+.linea-pdf { position: absolute; white-space: pre; transform-origin: left center; cursor: text; border-radius: 2px; outline: none; padding: 0 1px; box-sizing: content-box; }
 .modo-texto .linea-pdf:hover { outline: 1.5px dashed rgba(217, 102, 59, .9); background-color: rgba(217, 102, 59, .08); }
 .linea-pdf.editada { outline: 1px solid rgba(46, 139, 110, .6); }
+.linea-pdf.editada:not([contenteditable=true]) { transform: scaleX(var(--ex, 1)); }
 .linea-pdf[contenteditable=true] { outline: 2px solid var(--acento) !important; z-index: 2; }
 
 /* Editores */
