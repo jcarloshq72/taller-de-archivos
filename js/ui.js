@@ -1,5 +1,5 @@
 // Componentes de interfaz reutilizables: zona para soltar archivos, lista, opciones y resultados.
-import { h, tamano, descargar, zipBlob } from './util.js';
+import { h, tamano, descargar, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js';
 
 /** Zona para arrastrar o elegir archivos. */
 export function zonaArchivos({ accept, multiple, texto, alElegir }) {
@@ -101,30 +101,86 @@ export function panelResultados(resultados) {
   return h('div', { class: 'panel' }, h('h3', {}, resultados.length > 1 ? `Listo: ${resultados.length} archivos` : 'Listo'), lista, acciones);
 }
 
+// ---------- Miniaturas de archivos ----------
+const esPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+const esImagen = (f) => f.type.startsWith('image/') || esHeic(f);
+const ICONOS = { docx: '📘', doc: '📘', zip: '📦', txt: '🗒️', csv: '📊', xlsx: '📊', pptx: '📙', json: '🔣', html: '🌐', md: '🗒️' };
+
+/** Dibuja la vista previa de un archivo: primera página de un PDF, la propia imagen, o un icono. */
+async function miniatura(f) {
+  try {
+    if (esPdf(f)) {
+      const pdf = await abrirPdfjs(await leer(f));
+      const pag = await pdf.getPage(1);
+      const escala = 150 / Math.max(pag.getViewport({ scale: 1 }).width, pag.getViewport({ scale: 1 }).height);
+      const c = await renderPagina(pdf, 1, escala);
+      f._paginas = pdf.numPages;
+      pdf.cleanup?.();
+      return c;
+    }
+    if (esImagen(f)) {
+      const img = await cargarImagen(f);
+      const k = 150 / Math.max(img.naturalWidth, img.naturalHeight);
+      return imagenACanvas(img, img.naturalWidth * k, img.naturalHeight * k);
+    }
+  } catch (e) { console.warn('Sin vista previa:', e); }
+  return h('div', { class: 'icono-archivo' }, ICONOS[extension(f.name)] || '📄', h('small', {}, extension(f.name).toUpperCase()));
+}
+
+/** Aplica el giro elegido en la vista previa (PDF: todas las páginas; imagen: la imagen). */
+async function aplicarGiro(f) {
+  if (!f._giro) return f;
+  if (esPdf(f)) {
+    const { PDFDocument, degrees } = await pdfLib();
+    const doc = await PDFDocument.load(await leer(f));
+    doc.getPages().forEach((p) => p.setRotation(degrees((p.getRotation().angle + f._giro) % 360)));
+    return new File([await doc.save()], f.name, { type: 'application/pdf' });
+  }
+  if (esImagen(f)) {
+    const img = await cargarImagen(f);
+    const giro = f._giro % 180 !== 0;
+    const c = document.createElement('canvas');
+    c.width = giro ? img.naturalHeight : img.naturalWidth;
+    c.height = giro ? img.naturalWidth : img.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(f._giro * Math.PI / 180);
+    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+    const tipo = /png|webp/.test(f.type) ? f.type : 'image/jpeg';
+    const nombre = esHeic(f) ? f.name.replace(/\.(heic|heif)$/i, '.jpg') : f.name;
+    return new File([await canvasABlob(c, tipo, 0.92)], nombre, { type: tipo });
+  }
+  return f;
+}
+
 /**
  * Flujo estándar de una herramienta:
- * elegir archivos → (ordenar) → opciones → procesar → descargar.
+ * elegir archivos → vista previa (ordenar, girar, quitar) → opciones → procesar → descargar.
  * cfg.ejecutar(archivos, opciones, estado) debe devolver [{blob, nombre, original?}].
  */
 export function herramientaEstandar(cont, cfg) {
   let archivos = [];
   const estado = crearEstado();
   const resultadosCont = h('div');
-  const lista = h('ul', { class: 'lista' });
+  const rejilla = h('div', { class: 'previas' });
   const form = h('form', { class: 'opciones', onsubmit: (e) => e.preventDefault() });
   if (cfg.opciones) form.innerHTML = cfg.opciones;
-  const botonProcesar = h('button', { class: 'boton', type: 'button', onclick: procesar }, cfg.boton || 'Procesar');
-  const botonMas = cfg.multiple ? h('button', { class: 'boton secundario', type: 'button', onclick: () => zona.abrir() }, '➕ Añadir más') : null;
-  const botonLimpiar = h('button', { class: 'boton secundario', type: 'button', onclick: reiniciar }, '🗑️ Quitar todo');
-  const panel = h('div', { class: 'panel oculto' },
-    h('h3', {}, cfg.multiple && cfg.ordenable ? 'Archivos (arrastra para cambiar el orden)' : 'Archivos'),
-    lista, cfg.opciones ? form : null,
-    h('div', { class: 'acciones' }, botonMas, botonLimpiar, botonProcesar), estado.el);
+  const ordenable = cfg.multiple;
+  const girable = cfg.girable !== false && /pdf|image/.test(cfg.accept || '');
+  const botonProcesar = h('button', { class: 'boton grande', type: 'button', onclick: procesar }, cfg.boton || 'Procesar');
+  const contador = h('span', { class: 'insignia' }, '0');
+  const flotantes = h('div', { class: 'flotantes' },
+    cfg.multiple ? h('button', { class: 'flotante principal', type: 'button', title: 'Añadir más archivos', onclick: () => zona.abrir() }, '+', contador) : null,
+    ordenable ? h('button', { class: 'flotante', type: 'button', title: 'Ordenar por nombre (A-Z)', onclick: ordenarAZ }, 'A↓Z') : null,
+    h('button', { class: 'flotante', type: 'button', title: 'Quitar todos', onclick: reiniciar }, '🗑️'));
+  const panel = h('div', { class: 'panel ancho oculto' },
+    h('div', { class: 'cabecera-previas' },
+      h('h3', {}, ordenable ? 'Vista previa · arrastra para cambiar el orden' : 'Vista previa'), flotantes),
+    rejilla, cfg.opciones ? form : null,
+    h('div', { class: 'acciones' }, botonProcesar), estado.el);
 
   const zona = zonaArchivos({ accept: cfg.accept, multiple: cfg.multiple, texto: cfg.textoZona, alElegir: agregar });
-  if (cfg.ordenable) hacerOrdenable(lista, 'li', () => {
-    archivos = [...lista.children].map((li) => li._archivo);
-  });
+  if (ordenable) hacerOrdenable(rejilla, '.previa', () => { archivos = [...rejilla.children].map((el) => el._archivo); });
   cont.append(zona, panel, resultadosCont);
   cfg.alMontar?.(form);
 
@@ -132,24 +188,45 @@ export function herramientaEstandar(cont, cfg) {
     const validos = nuevos.filter((f) => aceptado(f, cfg.accept));
     if (validos.length < nuevos.length) estado.mensaje(`Se ignoraron ${nuevos.length - validos.length} archivo(s) de un tipo no admitido.`, true);
     else estado.limpiar();
+    if (!validos.length) return;
     archivos = cfg.multiple ? archivos.concat(validos) : validos.slice(0, 1);
     pintar();
     cfg.alCambiarArchivos?.(archivos, form);
   }
 
+  function tarjeta(f) {
+    const marco = h('div', { class: 'marco-previa' }, h('div', { class: 'cargando' }));
+    const info = h('span', { class: 'detalle' }, tamano(f.size));
+    const el = h('div', { class: 'previa', draggable: ordenable ? 'true' : null, title: f.name },
+      h('div', { class: 'herrs-previa' },
+        girable && (esPdf(f) || esImagen(f)) ? h('button', { type: 'button', class: 'mini-btn', title: 'Girar', onclick: () => {
+          f._giro = ((f._giro || 0) + 90) % 360;
+          const v = marco.firstChild; if (v) v.style.transform = `rotate(${f._giro}deg)`;
+        } }, '↻') : null,
+        h('button', { type: 'button', class: 'mini-btn', title: 'Quitar', onclick: () => { archivos.splice(archivos.indexOf(f), 1); pintar(); } }, '✕')),
+      marco,
+      h('span', { class: 'nombre-previa' }, f.name), info);
+    el._archivo = f;
+    (f._miniatura ??= miniatura(f)).then((v) => {
+      const copia = v.tagName === 'CANVAS' ? clonarCanvas(v) : v.cloneNode(true);
+      if (f._giro) copia.style.transform = `rotate(${f._giro}deg)`;
+      marco.replaceChildren(copia);
+      if (f._paginas) info.textContent = `${f._paginas} pág. · ${tamano(f.size)}`;
+    });
+    return el;
+  }
+
   function pintar() {
-    lista.replaceChildren(...archivos.map((f, i) => {
-      const li = h('li', { class: cfg.ordenable ? 'arrastrable' : '', draggable: cfg.ordenable ? 'true' : null },
-        cfg.ordenable ? h('span', { title: 'Arrastra para mover' }, '☰') : null,
-        h('span', { class: 'nombre', title: f.name }, f.name),
-        h('span', { class: 'peso' }, tamano(f.size)),
-        h('button', { class: 'icon-btn', type: 'button', title: 'Quitar', onclick: () => { archivos.splice(archivos.indexOf(f), 1); pintar(); } }, '✖'));
-      li._archivo = f;
-      return li;
-    }));
+    rejilla.replaceChildren(...archivos.map(tarjeta));
+    contador.textContent = archivos.length;
     panel.classList.toggle('oculto', archivos.length === 0);
-    zona.classList.toggle('oculto', archivos.length > 0 && !cfg.multiple);
+    zona.classList.toggle('oculto', archivos.length > 0);
     resultadosCont.replaceChildren();
+  }
+
+  function ordenarAZ() {
+    archivos.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+    pintar();
   }
 
   function reiniciar() {
@@ -167,7 +244,8 @@ export function herramientaEstandar(cont, cfg) {
     resultadosCont.replaceChildren();
     estado.mensaje('Procesando…');
     try {
-      const res = await cfg.ejecutar(archivos, opciones, estado);
+      const listos = await Promise.all(archivos.map(aplicarGiro));
+      const res = await cfg.ejecutar(listos, opciones, estado);
       estado.limpiar();
       if (res?.length) {
         resultadosCont.replaceChildren(panelResultados(res));
@@ -181,4 +259,11 @@ export function herramientaEstandar(cont, cfg) {
       botonProcesar.disabled = false;
     }
   }
+}
+
+function clonarCanvas(c) {
+  const n = document.createElement('canvas');
+  n.width = c.width; n.height = c.height;
+  n.getContext('2d').drawImage(c, 0, 0);
+  return n;
 }
