@@ -44,6 +44,10 @@ export async function cargarFabric() {
   return fabric;
 }
 
+let mupdfPromesa;
+/** MuPDF (WebAssembly, unos 10 MB): edición avanzada, contraseñas, censura y reparación de PDF. */
+export const cargarMupdf = () => (mupdfPromesa ??= import('../vendor/mupdf/mupdf.js'));
+
 export const pdfLib = () => import('../vendor/pdf-lib.esm.min.js');
 
 let pdfjsPromesa;

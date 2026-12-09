@@ -62,6 +62,7 @@ const pdfAImagen = {
   id: 'pdf-a-imagen', icono: '📸', titulo: 'PDF a imágenes', claves: 'jpg png convertir paginas',
   desc: 'Convierte cada página de un PDF en una imagen JPG o PNG.',
   montar: (c) => herramientaEstandar(c, {
+    lotes: true,
     accept: PDF, boton: 'Convertir',
     opciones: `
       <label>Formato <select name="formato"><option value="jpeg">JPG</option><option value="png">PNG</option></select></label>
@@ -172,6 +173,7 @@ const pdfAWord = {
   desc: 'Convierte un PDF en un documento de Word para poder editarlo.',
   aviso: '«Texto editable» recupera el texto y los párrafos, pero no el diseño exacto. «Aspecto idéntico» copia cada página como imagen (se ve igual, pero no se puede editar el texto). Los PDF escaneados no tienen texto: usa la segunda opción.',
   montar: (c) => herramientaEstandar(c, {
+    lotes: true,
     accept: PDF, boton: 'Convertir a Word',
     opciones: `
       <label>Tipo de conversión

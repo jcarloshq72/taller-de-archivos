@@ -1,4 +1,4 @@
-import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript, cargarFabric, cargarImagen, imagenACanvas } from '../util.js';
+import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript, cargarFabric, cargarMupdf, cargarImagen, imagenACanvas } from '../util.js';
 import { extraerLineas, aplicarEdiciones } from '../pdf-texto.js';
 import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, panelResultados } from '../ui.js';
 
@@ -30,6 +30,7 @@ const dividir = {
   id: 'dividir-pdf', icono: '✂️', titulo: 'Dividir PDF', claves: 'separar extraer paginas',
   desc: 'Separa un PDF por rangos, página a página, o extrae solo las páginas que necesitas.',
   montar: (c) => herramientaEstandar(c, {
+    lotes: true,
     accept: PDF, boton: 'Dividir PDF',
     opciones: `
       <label>Modo
@@ -324,8 +325,6 @@ const comprimir = {
 };
 
 // ---------------- Editar PDF ----------------
-let mupdfPromesa;
-const cargarMupdf = () => (mupdfPromesa ??= import('../../vendor/mupdf/mupdf.js'));
 
 /** Color de fondo más frecuente alrededor de un recuadro (para la vista previa del texto editado). */
 function colorFondo(canvas, x0, y0, x1, y1) {

@@ -159,6 +159,20 @@ async function aplicarGiro(f) {
  * cfg.ejecutar(archivos, opciones, estado) debe devolver [{blob, nombre, original?}].
  */
 export function herramientaEstandar(cont, cfg) {
+  if (cfg.lotes) {
+    // Procesamiento por lotes: la herramienta trabaja con un archivo, aquí se repite para cada uno
+    const unoSolo = cfg.ejecutar;
+    cfg = { ...cfg, multiple: true, ejecutar: async (archivos, o, estado) => {
+      const res = [];
+      for (const [i, f] of archivos.entries()) {
+        const mensaje = estado.mensaje.bind(estado);
+        const estadoLote = { ...estado, mensaje: (m, e) => mensaje(archivos.length > 1 ? `[${i + 1}/${archivos.length}] ${f.name}: ${m}` : m, e) };
+        estadoLote.mensaje('procesando…');
+        res.push(...await unoSolo([f], o, estadoLote));
+      }
+      return res;
+    } };
+  }
   let archivos = [];
   const estado = crearEstado();
   const resultadosCont = h('div');

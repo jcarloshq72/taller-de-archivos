@@ -168,6 +168,7 @@ const extraerZip = {
   id: 'extraer-zip', icono: '📂', titulo: 'Extraer ZIP', claves: 'descomprimir unzip abrir',
   desc: 'Abre un archivo ZIP y descarga los archivos que contiene.',
   montar: (c) => herramientaEstandar(c, {
+    lotes: true,
     accept: '.zip,application/zip', boton: 'Extraer',
     async ejecutar([f], _o, estado) {
       const { unzip } = await import('../../vendor/fflate.js');

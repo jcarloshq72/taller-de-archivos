@@ -8,9 +8,12 @@ Web: https://jcarloshq72.github.io/taller-de-archivos/
 ## Herramientas
 
 - **PDF:** unir, dividir, comprimir, organizar páginas, rotar, editar (cambiar el texto original, añadir texto, imágenes, firmas y dibujos), numerar páginas, marca de agua.
+- **Seguridad y reparación:** proteger con contraseña, quitar contraseña, censurar datos, recortar márgenes, reparar PDF.
 - **Convertir:** Word a PDF, PDF a Word, imágenes a PDF, PDF a imágenes, PDF a texto, convertir formato de imagen (JPG, PNG, WebP, HEIC).
 - **Imágenes:** comprimir, cambiar tamaño, editor (recortar, girar, filtros, texto, dibujo).
 - **Otros:** editor de Word, editor de texto, crear ZIP, extraer ZIP.
+
+Las herramientas aceptan varios archivos a la vez (procesamiento por lotes) y muestran una vista previa de cada uno.
 
 ## Cómo funciona
 
@@ -22,7 +25,7 @@ política de seguridad (CSP) en `index.html` impide que la página envíe datos 
 |---|---|---|
 | [pdf-lib](https://github.com/Hopding/pdf-lib) | Crear y modificar PDF | MIT |
 | [pdf.js](https://github.com/mozilla/pdf.js) | Mostrar páginas y extraer texto | Apache-2.0 |
-| [MuPDF.js](https://github.com/ArtifexSoftware/mupdf.js) | Editar el texto original de los PDF | AGPL-3.0 |
+| [MuPDF.js](https://github.com/ArtifexSoftware/mupdf.js) | Editar el texto original, contraseñas, censura y reparación de PDF | AGPL-3.0 |
 | [Ghostscript (WASM)](https://github.com/jsscheller/ghostscript-wasm) | Comprimir PDF | AGPL-3.0 |
 | [mammoth](https://github.com/mwilliamson/mammoth.js) | Leer Word (.docx) | BSD-2 |
 | [docx](https://github.com/dolanmiu/docx) | Crear Word (.docx) | MIT |

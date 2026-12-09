@@ -3,9 +3,11 @@ import pdf from './herramientas/pdf.js';
 import convertir from './herramientas/convertir.js';
 import imagenes from './herramientas/imagenes.js';
 import otros from './herramientas/otros.js';
+import seguridad from './herramientas/seguridad.js';
 
 const CATEGORIAS = [
   { nombre: 'Herramientas PDF', color: 'var(--pdf)', herramientas: pdf },
+  { nombre: 'Seguridad y reparación', color: '#2f4858', herramientas: seguridad },
   { nombre: 'Convertir', color: 'var(--conv)', herramientas: convertir },
   { nombre: 'Imágenes', color: 'var(--img)', herramientas: imagenes },
   { nombre: 'Editar y otros', color: 'var(--otros)', herramientas: otros },
