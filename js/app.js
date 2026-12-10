@@ -1,10 +1,10 @@
-import { h } from './util.js';
-import { aceptado, entregarAlAbrir, avisar } from './ui.js';
-import pdf from './herramientas/pdf.js';
-import convertir from './herramientas/convertir.js';
-import imagenes from './herramientas/imagenes.js';
-import otros from './herramientas/otros.js';
-import seguridad from './herramientas/seguridad.js';
+import { h } from './util.js?v=202612101442';
+import { aceptado, entregarAlAbrir, avisar } from './ui.js?v=202612101442';
+import pdf from './herramientas/pdf.js?v=202612101442';
+import convertir from './herramientas/convertir.js?v=202612101442';
+import imagenes from './herramientas/imagenes.js?v=202612101442';
+import otros from './herramientas/otros.js?v=202612101442';
+import seguridad from './herramientas/seguridad.js?v=202612101442';
 
 const CATEGORIAS = [
   { nombre: 'Herramientas PDF', color: 'var(--pdf)', herramientas: pdf },
@@ -124,6 +124,7 @@ async function abrirHerramienta(t) {
 function enrutar() {
   const id = location.hash.replace(/^#\/?/, '');
   const t = TODAS.find((x) => x.id === id);
+  vista.classList.toggle('portada-ancha', !t);
   if (t) abrirHerramienta(t); else portada();
   window.scrollTo(0, 0);
   vista.focus({ preventScroll: true });

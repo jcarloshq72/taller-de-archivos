@@ -45,11 +45,14 @@ h1, h2, h3 { line-height: 1.2; }
 .portada p.consejo { font-size: .85rem; margin-top: 10px; }
 
 /* Las categorías se reparten en columnas (tipo mosaico) para aprovechar el ancho y no tener que bajar tanto. */
-.categorias { columns: 270px; column-gap: 18px; }
-.categoria { break-inside: avoid; padding-bottom: 14px; }
-.categoria h2 { font-size: 1rem; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+/* Las categorías pueden continuar en la columna siguiente: así todas las columnas quedan casi igual de altas. */
+main.portada-ancha { max-width: none; padding-left: 24px; padding-right: 24px; }
+.categorias { columns: 260px; column-gap: 16px; }
+.categoria { padding-bottom: 10px; }
+.categoria h2 { font-size: 1rem; margin: 0 0 8px; padding-top: 2px; display: flex; align-items: center; gap: 8px; break-after: avoid; }
 .categoria h2::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--color); }
-.rejilla { display: flex; flex-direction: column; gap: 7px; }
+.rejilla { display: block; }
+.rejilla > .tarjeta { margin-bottom: 7px; break-inside: avoid; }
 .tarjeta {
   position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 12px; text-decoration: none; color: var(--tinta);
   background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 11px; box-shadow: var(--sombra);
@@ -222,7 +225,10 @@ textarea.editor-texto {
   .portada p.consejo { display: none; }
   /* En el celular, dos herramientas por fila con icono y nombre (la descripción ocupa demasiado). */
   .categoria { padding-bottom: 12px; }
+  main.portada-ancha { padding-left: 12px; padding-right: 12px; }
+  .categorias { columns: auto; }
   .rejilla { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .rejilla > .tarjeta { margin-bottom: 0; }
   .tarjeta { padding: 9px 8px; gap: 7px; border-left-width: 3px; }
   .tarjeta .icono { font-size: 1.25rem; width: 1.4em; }
   .tarjeta strong { font-size: .86rem; line-height: 1.2; }
