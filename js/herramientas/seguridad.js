@@ -15,7 +15,7 @@ async function abrirMu(f, clave = '') {
 
 // ---------------- Proteger con contraseña ----------------
 const proteger = {
-  id: 'proteger-pdf', icono: '🔒', titulo: 'Proteger PDF', claves: 'contraseña clave cifrar encriptar seguridad',
+  id: 'proteger-pdf', acepta: PDF, varios: true, icono: '🔒', titulo: 'Proteger PDF', claves: 'contraseña clave cifrar encriptar seguridad',
   desc: 'Pon una contraseña a tus PDF para que nadie pueda abrirlos sin ella.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, lotes: true, boton: 'Proteger PDF', girable: false,
@@ -39,7 +39,7 @@ const proteger = {
 
 // ---------------- Quitar contraseña ----------------
 const desbloquear = {
-  id: 'desbloquear-pdf', icono: '🔓', titulo: 'Quitar contraseña', claves: 'desbloquear desproteger contraseña clave permisos',
+  id: 'desbloquear-pdf', acepta: PDF, varios: true, icono: '🔓', titulo: 'Quitar contraseña', claves: 'desbloquear desproteger contraseña clave permisos',
   desc: 'Quita la contraseña y las restricciones (imprimir, copiar) de tus PDF. Necesitas saber la contraseña si el PDF la pide al abrirse.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, lotes: true, boton: 'Quitar contraseña', girable: false,
@@ -60,7 +60,7 @@ const PATRONES = {
 };
 
 const censurar = {
-  id: 'censurar-pdf', icono: '⬛', titulo: 'Censurar PDF', claves: 'ocultar tachar borrar datos privados redactar confidencial',
+  id: 'censurar-pdf', acepta: PDF, varios: true, icono: '⬛', titulo: 'Censurar PDF', claves: 'ocultar tachar borrar datos privados redactar confidencial',
   desc: 'Elimina de verdad palabras o datos privados de tus PDF y los cubre con una franja negra.',
   aviso: 'El texto censurado se borra del archivo (no solo se tapa): nadie podrá copiarlo ni recuperarlo.',
   montar: (c) => herramientaEstandar(c, {
@@ -110,7 +110,7 @@ const censurar = {
 // ---------------- Recortar márgenes ----------------
 const MM = 72 / 25.4;
 const recortar = {
-  id: 'recortar-pdf', icono: '🔲', titulo: 'Recortar márgenes', claves: 'recortar margenes bordes blanco crop tamaño',
+  id: 'recortar-pdf', acepta: PDF, varios: true, icono: '🔲', titulo: 'Recortar márgenes', claves: 'recortar margenes bordes blanco crop tamaño',
   desc: 'Quita los márgenes blancos de las páginas automáticamente o en los milímetros que indiques.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, lotes: true, boton: 'Recortar', girable: false,
@@ -171,7 +171,7 @@ const recortar = {
 
 // ---------------- Reparar ----------------
 const reparar = {
-  id: 'reparar-pdf', icono: '🩹', titulo: 'Reparar PDF', claves: 'dañado corrupto arreglar recuperar no abre',
+  id: 'reparar-pdf', acepta: PDF, varios: true, icono: '🩹', titulo: 'Reparar PDF', claves: 'dañado corrupto arreglar recuperar no abre',
   desc: 'Intenta recuperar PDF dañados que no se abren o dan error.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, lotes: true, boton: 'Reparar', girable: false,

@@ -13,7 +13,7 @@ const EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' };
 
 // ---------------- Comprimir imagen ----------------
 const comprimir = {
-  id: 'comprimir-imagen', icono: '📉', titulo: 'Comprimir imagen', claves: 'reducir peso foto jpg png optimizar',
+  id: 'comprimir-imagen', acepta: IMAGENES, varios: true, icono: '📉', titulo: 'Comprimir imagen', claves: 'reducir peso foto jpg png optimizar',
   desc: 'Reduce el peso de tus fotos para enviarlas o subirlas más rápido.',
   montar: (c) => herramientaEstandar(c, {
     accept: IMAGENES, multiple: true, boton: 'Comprimir',
@@ -49,7 +49,7 @@ const comprimir = {
 
 // ---------------- Redimensionar ----------------
 const redimensionar = {
-  id: 'redimensionar-imagen', icono: '📐', titulo: 'Cambiar tamaño de imagen', claves: 'redimensionar escalar pixeles resolucion',
+  id: 'redimensionar-imagen', acepta: IMAGENES, varios: true, icono: '📐', titulo: 'Cambiar tamaño de imagen', claves: 'redimensionar escalar pixeles resolucion',
   desc: 'Cambia el ancho y alto de tus imágenes en píxeles o en porcentaje.',
   montar: (c) => herramientaEstandar(c, {
     accept: IMAGENES, multiple: true, boton: 'Cambiar tamaño',
@@ -83,7 +83,7 @@ const redimensionar = {
 
 // ---------------- Editor de imágenes ----------------
 const editor = {
-  id: 'editar-imagen', icono: '🖌️', titulo: 'Editar imagen', claves: 'recortar girar filtros texto dibujar brillo contraste',
+  id: 'editar-imagen', acepta: IMAGENES, varios: false, icono: '🖌️', titulo: 'Editar imagen', claves: 'recortar girar filtros texto dibujar brillo contraste',
   desc: 'Recorta, gira, ajusta brillo y contraste, aplica filtros, escribe texto o dibuja sobre tus fotos.',
   async montar(c) {
     const estado = crearEstado();

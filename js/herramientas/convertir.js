@@ -9,7 +9,7 @@ const WORD = '.docx,application/vnd.openxmlformats-officedocument.wordprocessing
 const TAMANOS = { a4: [595.28, 841.89], carta: [612, 792], oficio: [612, 1008] };
 
 const imagenAPdf = {
-  id: 'imagen-a-pdf', icono: '🖼️', titulo: 'Imágenes a PDF', claves: 'jpg png foto heic convertir',
+  id: 'imagen-a-pdf', acepta: IMAGENES, varios: true, icono: '🖼️', titulo: 'Imágenes a PDF', claves: 'jpg png foto heic convertir',
   desc: 'Convierte fotos JPG, PNG, WebP o HEIC del móvil en un PDF.',
   montar: (c) => herramientaEstandar(c, {
     accept: IMAGENES, multiple: true, ordenable: true, boton: 'Crear PDF',
@@ -59,7 +59,7 @@ const imagenAPdf = {
 
 // ---------------- PDF a imágenes ----------------
 const pdfAImagen = {
-  id: 'pdf-a-imagen', icono: '📸', titulo: 'PDF a imágenes', claves: 'jpg png convertir paginas',
+  id: 'pdf-a-imagen', acepta: PDF, varios: true, icono: '📸', titulo: 'PDF a imágenes', claves: 'jpg png convertir paginas',
   desc: 'Convierte cada página de un PDF en una imagen JPG o PNG.',
   montar: (c) => herramientaEstandar(c, {
     lotes: true,
@@ -123,7 +123,7 @@ export async function htmlAPdf(nodo) {
 }
 
 const wordAPdf = {
-  id: 'word-a-pdf', icono: '📄', titulo: 'Word a PDF', claves: 'docx convertir documento',
+  id: 'word-a-pdf', acepta: WORD, varios: true, icono: '📄', titulo: 'Word a PDF', claves: 'docx convertir documento',
   desc: 'Convierte documentos de Word (.docx) en PDF.',
   aviso: 'Conserva el texto, los títulos, las listas, las tablas y las imágenes. Los diseños muy elaborados (columnas, cuadros de texto) pueden cambiar un poco. Solo admite .docx (no el antiguo .doc).',
   montar: (c) => herramientaEstandar(c, {
@@ -169,7 +169,7 @@ async function lineasDePagina(pagina) {
 }
 
 const pdfAWord = {
-  id: 'pdf-a-word', icono: '📝', titulo: 'PDF a Word', claves: 'docx convertir editable',
+  id: 'pdf-a-word', acepta: PDF, varios: true, icono: '📝', titulo: 'PDF a Word', claves: 'docx convertir editable',
   desc: 'Convierte un PDF en un documento de Word para poder editarlo.',
   aviso: '«Texto editable» recupera el texto y los párrafos, pero no el diseño exacto. «Aspecto idéntico» copia cada página como imagen (se ve igual, pero no se puede editar el texto). Los PDF escaneados no tienen texto: usa la segunda opción.',
   montar: (c) => herramientaEstandar(c, {
@@ -241,7 +241,7 @@ const pdfAWord = {
 
 // ---------------- PDF a texto ----------------
 const pdfATexto = {
-  id: 'pdf-a-texto', icono: '🔤', titulo: 'PDF a texto', claves: 'txt extraer copiar',
+  id: 'pdf-a-texto', acepta: PDF, varios: true, icono: '🔤', titulo: 'PDF a texto', claves: 'txt extraer copiar',
   desc: 'Extrae todo el texto de un PDF a un archivo .txt.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, multiple: true, boton: 'Extraer texto',
@@ -263,7 +263,7 @@ const pdfATexto = {
 
 // ---------------- Convertir formato de imagen ----------------
 const convertirImagen = {
-  id: 'convertir-imagen', icono: '🎨', titulo: 'Convertir imagen', claves: 'jpg png webp heic formato',
+  id: 'convertir-imagen', acepta: IMAGENES, varios: true, icono: '🎨', titulo: 'Convertir imagen', claves: 'jpg png webp heic formato',
   desc: 'Cambia el formato de tus imágenes: JPG, PNG o WebP (también desde HEIC del iPhone).',
   montar: (c) => herramientaEstandar(c, {
     accept: IMAGENES, multiple: true, boton: 'Convertir',

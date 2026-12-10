@@ -1,4 +1,5 @@
 import { h } from './util.js';
+import { aceptado, entregarAlAbrir, avisar } from './ui.js';
 import pdf from './herramientas/pdf.js';
 import convertir from './herramientas/convertir.js';
 import imagenes from './herramientas/imagenes.js';
@@ -22,8 +23,12 @@ function portada() {
   const secciones = CATEGORIAS.map((c) => {
     const tarjetas = c.herramientas.map((t) => {
       const a = h('a', { class: 'tarjeta', href: '#/' + t.id, style: `--color:${c.color}` },
-        h('span', { class: 'icono' }, t.icono), h('strong', {}, t.titulo), h('span', { class: 'desc' }, t.desc));
+        h('span', { class: 'icono', 'aria-hidden': 'true' }, t.icono),
+        h('span', { class: 'textos' }, h('strong', {}, t.titulo), h('span', { class: 'desc' }, t.desc)),
+        h('span', { class: 'soltar-aqui', 'aria-hidden': 'true' }, 'Suelta para empezar'));
+      a.title = t.desc;
       a._texto = (t.titulo + ' ' + t.desc + ' ' + (t.claves || '')).toLowerCase();
+      prepararSoltar(a, t);
       return a;
     });
     const sec = h('section', { class: 'categoria', style: `--color:${c.color}` }, h('h2', {}, c.nombre), h('div', { class: 'rejilla' }, tarjetas));
@@ -46,9 +51,59 @@ function portada() {
     h('section', { class: 'portada' },
       h('h1', {}, 'Todas las herramientas para tus archivos, en un solo taller'),
       h('p', {}, 'Une, divide, comprime, convierte y edita PDF, Word e imágenes. Gratis, sin registrarte y sin subir nada a internet: todo ocurre en tu navegador.'),
-      h('div', { class: 'buscador' }, buscador)),
-    ...secciones);
+      h('div', { class: 'buscador' }, buscador),
+      h('p', { class: 'consejo' }, '💡 Consejo: arrastra tus archivos y suéltalos directamente sobre una herramienta para empezar.')),
+    h('div', { class: 'categorias' }, secciones));
 }
+
+/** Nombre legible de los tipos que admite una herramienta. */
+function tiposAdmitidos(accept) {
+  if (accept.includes('.pdf')) return 'archivos PDF';
+  if (accept.includes('image/')) return 'imágenes (JPG, PNG, WEBP, HEIC…)';
+  if (accept.includes('.docx')) return 'documentos Word (.docx)';
+  if (accept.includes('.zip')) return 'archivos ZIP';
+  if (accept.includes('.txt')) return 'archivos de texto (TXT, CSV, JSON, HTML…)';
+  return 'otros tipos de archivo';
+}
+
+const conArchivos = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+
+/** Permite soltar archivos sobre la tarjeta: abre la herramienta con ellos ya cargados. */
+function prepararSoltar(tarjeta, t) {
+  let dentro = 0;
+  tarjeta.addEventListener('dragenter', (e) => { if (conArchivos(e)) { dentro++; tarjeta.classList.add('encima'); } });
+  tarjeta.addEventListener('dragleave', () => { if (--dentro <= 0) { dentro = 0; tarjeta.classList.remove('encima'); } });
+  tarjeta.addEventListener('dragover', (e) => { if (conArchivos(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  tarjeta.addEventListener('drop', (e) => {
+    if (!conArchivos(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dentro = 0;
+    tarjeta.classList.remove('encima');
+    const todos = [...e.dataTransfer.files];
+    if (!todos.length) return;
+    const validos = todos.filter((f) => aceptado(f, t.acepta));
+    if (!validos.length) {
+      const que = todos.length === 1 ? `«${todos[0].name}» no se puede usar` : 'Ninguno de esos archivos se puede usar';
+      avisar(`${que} en «${t.titulo}». Esta herramienta admite ${tiposAdmitidos(t.acepta)}.`);
+      return;
+    }
+    const usados = t.varios ? validos : validos.slice(0, 1);
+    entregarAlAbrir(usados);
+    location.hash = '#/' + t.id;
+    const ignorados = todos.length - usados.length;
+    if (ignorados) {
+      const motivo = validos.length < todos.length ? `porque no son ${tiposAdmitidos(t.acepta)}` : 'porque esta herramienta trabaja con un archivo a la vez';
+      avisar(`Se cargó${usados.length > 1 ? 'ron' : ''} ${usados.length} archivo(s); se ignoraron ${ignorados} ${motivo}.`, 'info');
+    }
+  });
+}
+
+// Si se suelta un archivo fuera de una zona válida, el navegador no debe abrirlo y salir de la app.
+window.addEventListener('dragover', (e) => {
+  if (conArchivos(e) && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; }
+});
+window.addEventListener('drop', (e) => { if (conArchivos(e)) e.preventDefault(); });
 
 async function abrirHerramienta(t) {
   document.title = `${t.titulo} · Taller de Archivos`;

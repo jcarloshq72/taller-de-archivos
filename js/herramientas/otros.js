@@ -2,6 +2,8 @@ import { h, nombreBase, extension, cargarScript, descargar, leer } from '../util
 import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados } from '../ui.js';
 import { docxAHtml, hojaParaPdf, htmlAPdf } from './convertir.js';
 
+const TEXTO = '.txt,.csv,.tsv,.json,.md,.html,.htm,.xml,.css,.js,.log,.ini,.yml,.yaml,.srt,text/*';
+const ZIP = '.zip,application/zip,application/x-zip-compressed';
 const WORD = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 // ---------------- Editor de Word ----------------
@@ -19,7 +21,7 @@ async function htmlADocx(html) {
 }
 
 const editarWord = {
-  id: 'editar-word', icono: '📘', titulo: 'Editar Word', claves: 'docx documento escribir crear texto',
+  id: 'editar-word', acepta: WORD, varios: false, icono: '📘', titulo: 'Editar Word', claves: 'docx documento escribir crear texto',
   desc: 'Abre un documento de Word (o crea uno nuevo), edítalo y guárdalo como Word o PDF.',
   aviso: 'Ideal para cambiar textos, títulos, listas, tablas e imágenes. Los diseños muy complejos de Word (cuadros de texto, columnas, encabezados) pueden simplificarse.',
   async montar(c) {
@@ -83,12 +85,11 @@ const editarWord = {
 
 // ---------------- Editor de texto ----------------
 const editarTexto = {
-  id: 'editar-texto', icono: '🗒️', titulo: 'Editor de texto', claves: 'txt csv json html md notas bloc',
+  id: 'editar-texto', acepta: TEXTO, varios: false, icono: '🗒️', titulo: 'Editor de texto', claves: 'txt csv json html md notas bloc',
   desc: 'Abre, edita y guarda archivos de texto: TXT, CSV, JSON, HTML, Markdown y más.',
   async montar(c) {
-    const ACEPTA = '.txt,.csv,.tsv,.json,.md,.html,.htm,.xml,.css,.js,.log,.ini,.yml,.yaml,.srt,text/*';
     const estado = crearEstado();
-    const zona = zonaArchivos({ accept: ACEPTA, texto: 'Arrastra aquí tu archivo de texto o haz clic para elegirlo', alElegir: ([f]) => abrir(f) });
+    const zona = zonaArchivos({ accept: TEXTO, texto: 'Arrastra aquí tu archivo de texto o haz clic para elegirlo', alElegir: ([f]) => abrir(f) });
     const nuevo = h('div', { class: 'acciones' }, h('button', { class: 'boton secundario', onclick: () => abrir(null) }, '📄 Crear un texto nuevo'));
     const area = h('div');
     c.append(zona, nuevo, area, estado.el);
@@ -142,7 +143,7 @@ const editarTexto = {
 
 // ---------------- Comprimir en ZIP ----------------
 const crearZip = {
-  id: 'crear-zip', icono: '📦', titulo: 'Comprimir en ZIP', claves: 'zip empaquetar juntar archivos carpeta',
+  id: 'crear-zip', acepta: '', varios: true, icono: '📦', titulo: 'Comprimir en ZIP', claves: 'zip empaquetar juntar archivos carpeta',
   desc: 'Empaqueta varios archivos de cualquier tipo en un único ZIP.',
   montar: (c) => herramientaEstandar(c, {
     multiple: true, boton: 'Crear ZIP',
@@ -165,11 +166,11 @@ const crearZip = {
 
 // ---------------- Extraer ZIP ----------------
 const extraerZip = {
-  id: 'extraer-zip', icono: '📂', titulo: 'Extraer ZIP', claves: 'descomprimir unzip abrir',
+  id: 'extraer-zip', acepta: ZIP, varios: true, icono: '📂', titulo: 'Extraer ZIP', claves: 'descomprimir unzip abrir',
   desc: 'Abre un archivo ZIP y descarga los archivos que contiene.',
   montar: (c) => herramientaEstandar(c, {
     lotes: true,
-    accept: '.zip,application/zip', boton: 'Extraer',
+    accept: ZIP, boton: 'Extraer',
     async ejecutar([f], _o, estado) {
       const { unzip } = await import('../../vendor/fflate.js');
       estado.mensaje('Descomprimiendo…');

@@ -6,7 +6,7 @@ const PDF = '.pdf,application/pdf';
 
 // ---------------- Unir ----------------
 const unir = {
-  id: 'unir-pdf', icono: '🧩', titulo: 'Unir PDF', claves: 'juntar combinar fusionar',
+  id: 'unir-pdf', acepta: PDF, varios: true, icono: '🧩', titulo: 'Unir PDF', claves: 'juntar combinar fusionar',
   desc: 'Junta varios PDF en uno solo, en el orden que quieras.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, multiple: true, ordenable: true, minimo: 2, boton: 'Unir PDF',
@@ -27,7 +27,7 @@ const unir = {
 
 // ---------------- Dividir ----------------
 const dividir = {
-  id: 'dividir-pdf', icono: '✂️', titulo: 'Dividir PDF', claves: 'separar extraer paginas',
+  id: 'dividir-pdf', acepta: PDF, varios: true, icono: '✂️', titulo: 'Dividir PDF', claves: 'separar extraer paginas',
   desc: 'Separa un PDF por rangos, página a página, o extrae solo las páginas que necesitas.',
   montar: (c) => herramientaEstandar(c, {
     lotes: true,
@@ -66,7 +66,7 @@ const dividir = {
 
 // ---------------- Rotar ----------------
 const rotar = {
-  id: 'rotar-pdf', icono: '🔄', titulo: 'Rotar PDF', claves: 'girar orientacion',
+  id: 'rotar-pdf', acepta: PDF, varios: true, icono: '🔄', titulo: 'Rotar PDF', claves: 'girar orientacion',
   desc: 'Gira todas las páginas o solo algunas.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, multiple: true, boton: 'Rotar',
@@ -98,7 +98,7 @@ const rotar = {
 
 // ---------------- Organizar (ordenar, girar y eliminar páginas con miniaturas) ----------------
 const organizar = {
-  id: 'organizar-pdf', icono: '🗂️', titulo: 'Organizar páginas', claves: 'ordenar eliminar borrar quitar paginas mover',
+  id: 'organizar-pdf', acepta: PDF, varios: false, icono: '🗂️', titulo: 'Organizar páginas', claves: 'ordenar eliminar borrar quitar paginas mover',
   desc: 'Arrastra para reordenar, gira o elimina páginas viendo las miniaturas.',
   async montar(c) {
     const estado = crearEstado();
@@ -165,7 +165,7 @@ const organizar = {
 
 // ---------------- Numerar páginas ----------------
 const numerar = {
-  id: 'numerar-pdf', icono: '🔢', titulo: 'Numerar páginas', claves: 'numeros paginacion',
+  id: 'numerar-pdf', acepta: PDF, varios: true, icono: '🔢', titulo: 'Numerar páginas', claves: 'numeros paginacion',
   desc: 'Añade números de página en la posición y el formato que elijas.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, multiple: true, boton: 'Añadir números',
@@ -236,7 +236,7 @@ function dibujarTextoVisible(p, texto, pos, { fuente, tam, color, degrees }) {
 
 // ---------------- Marca de agua ----------------
 const marcaAgua = {
-  id: 'marca-agua-pdf', icono: '💧', titulo: 'Marca de agua', claves: 'sello confidencial texto',
+  id: 'marca-agua-pdf', acepta: PDF, varios: true, icono: '💧', titulo: 'Marca de agua', claves: 'sello confidencial texto',
   desc: 'Estampa un texto (por ejemplo «CONFIDENCIAL») sobre todas las páginas.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, multiple: true, boton: 'Añadir marca de agua',
@@ -297,7 +297,7 @@ function comprimirConGhostscript(bytes, nivel) {
 }
 
 const comprimir = {
-  id: 'comprimir-pdf', icono: '🗜️', titulo: 'Comprimir PDF', claves: 'reducir peso tamaño optimizar',
+  id: 'comprimir-pdf', acepta: PDF, varios: true, icono: '🗜️', titulo: 'Comprimir PDF', claves: 'reducir peso tamaño optimizar',
   desc: 'Reduce el peso de tus PDF manteniendo la mejor calidad posible.',
   aviso: 'La primera vez se descarga el motor de compresión (unos 16 MB) a tu navegador. Después funciona más rápido.',
   montar: (c) => herramientaEstandar(c, {
@@ -352,7 +352,7 @@ const cssFuente = (l) => l.mono ? '"Courier New", Courier, monospace' : l.serif 
 const rgbCss = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
 
 const editar = {
-  id: 'editar-pdf', icono: '✏️', titulo: 'Editar PDF', claves: 'escribir firmar anotar dibujar tapar texto imagen cambiar modificar',
+  id: 'editar-pdf', acepta: PDF, varios: false, icono: '✏️', titulo: 'Editar PDF', claves: 'escribir firmar anotar dibujar tapar texto imagen cambiar modificar',
   desc: 'Cambia el texto del PDF directamente, añade texto nuevo, imágenes o tu firma, y dibuja sobre las páginas.',
   aviso: 'Haz clic sobre cualquier texto para cambiarlo: se reemplaza en su sitio, con su tipo de letra, tamaño y color. Si escribes una letra que no estaba en el documento original, se usa la letra estándar más parecida.',
   async montar(c) {

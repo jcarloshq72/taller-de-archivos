@@ -1,6 +1,18 @@
 // Componentes de interfaz reutilizables: zona para soltar archivos, lista, opciones y resultados.
 import { h, tamano, descargar, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js';
 
+// Archivos soltados sobre una tarjeta de la portada: los recoge la primera zona que se monte.
+let pendientes = null;
+export function entregarAlAbrir(archivos) { pendientes = archivos; }
+
+/** Mensaje flotante breve (avisos que no pertenecen a una herramienta concreta). */
+export function avisar(texto, tipo = 'error') {
+  document.querySelector('.toast')?.remove();
+  const t = h('div', { class: `toast ${tipo}`, role: 'alert' }, texto, h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Cerrar', onclick: () => t.remove() }, '✕'));
+  document.body.append(t);
+  setTimeout(() => t.remove(), 6000);
+}
+
 /** Zona para arrastrar o elegir archivos. */
 export function zonaArchivos({ accept, multiple, texto, alElegir }) {
   const input = h('input', { type: 'file', accept, multiple, class: 'oculto' });
@@ -22,6 +34,12 @@ export function zonaArchivos({ accept, multiple, texto, alElegir }) {
   });
   input.addEventListener('change', () => { if (input.files.length) alElegir([...input.files]); input.value = ''; });
   zona.abrir = abrir;
+  if (pendientes) {
+    // Se espera a que la herramienta termine de montarse antes de entregar los archivos.
+    const fs = pendientes;
+    pendientes = null;
+    setTimeout(() => alElegir(multiple ? fs : fs.slice(0, 1)), 0);
+  }
   return zona;
 }
 
