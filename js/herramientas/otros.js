@@ -1,6 +1,6 @@
-import { h, nombreBase, extension, cargarScript, descargar, leer } from '../util.js';
-import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados } from '../ui.js';
-import { docxAHtml, hojaParaPdf, htmlAPdf } from './convertir.js';
+import { h, nombreBase, extension, cargarScript, descargar, leer } from '../util.js?v=202612101442';
+import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados } from '../ui.js?v=202612101442';
+import { docxAHtml, hojaParaPdf, htmlAPdf } from './convertir.js?v=202612101442';
 
 const TEXTO = '.txt,.csv,.tsv,.json,.md,.html,.htm,.xml,.css,.js,.log,.ini,.yml,.yaml,.srt,text/*';
 const ZIP = '.zip,application/zip,application/x-zip-compressed';
