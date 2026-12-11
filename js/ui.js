@@ -1,5 +1,5 @@
 // Componentes de interfaz reutilizables: zona para soltar archivos, lista, opciones y resultados.
-import { h, tamano, descargar, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612101442';
+import { h, tamano, descargar, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612110048';
 
 // Archivos soltados sobre una tarjeta de la portada: los recoge la primera zona que se monte.
 let pendientes = null;
@@ -298,4 +298,10 @@ function clonarCanvas(c) {
   n.width = c.width; n.height = c.height;
   n.getContext('2d').drawImage(c, 0, 0);
   return n;
+}
+
+/** Pone la barra (o barras) de herramientas de un editor en la cinta superior, para dejar libre el centro. */
+export function alCinta(...barras) {
+  document.getElementById('cinta').replaceChildren(...barras);
+  return null;
 }

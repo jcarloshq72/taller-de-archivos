@@ -9,15 +9,23 @@
   <title>Taller de Archivos · Herramientas gratuitas y privadas</title>
   <meta name="description" content="Une, divide, comprime, convierte y edita PDF, Word e imágenes directamente en tu navegador. Tus archivos nunca salen de tu equipo.">
   <link rel="icon" href="img/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/estilos.css?v=202612101442">
+  <link rel="stylesheet" href="css/estilos.css?v=202612110048">
 </head>
 <body>
   <header class="cabecera">
-    <a class="marca" href="#/">
-      <img src="img/logo.svg" alt="" width="36" height="36">
-      <span>Taller<b>de</b>Archivos</span>
-    </a>
-    <span class="sello" title="Todo se procesa en tu navegador">🔒 Tus archivos no salen de tu equipo</span>
+    <div class="cinta-principal">
+      <a class="marca" href="#/" title="Todas las herramientas">
+        <img src="img/logo.svg" alt="" width="36" height="36">
+        <span>Taller<b>de</b>Archivos</span>
+      </a>
+      <div id="contexto" class="contexto"></div>
+      <div class="buscador">
+        <input id="buscador" type="search" placeholder="🔎 Buscar herramienta (ej. unir, comprimir, Word)…" aria-label="Buscar herramienta" autocomplete="off">
+      </div>
+      <span class="sello" title="Todo se procesa en tu navegador: tus archivos no salen de tu equipo">🔒 <span class="sello-texto">Tus archivos no salen de tu equipo</span></span>
+    </div>
+    <!-- Barra de herramientas de la herramienta abierta (editores): queda fija arriba mientras se trabaja -->
+    <div id="cinta" class="cinta-herr"></div>
   </header>
 
   <main id="vista" tabindex="-1"></main>
@@ -27,6 +35,6 @@
     <p>Gratis y de código abierto. Hecho con pdf-lib, pdf.js, MuPDF, Ghostscript, mammoth, docx, Fabric.js y otras librerías libres.</p>
   </footer>
 
-  <script type="module" src="js/app.js?v=202612101442"></script>
+  <script type="module" src="js/app.js?v=202612110048"></script>
 </body>
 </html>

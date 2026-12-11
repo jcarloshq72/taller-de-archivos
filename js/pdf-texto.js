@@ -51,6 +51,11 @@ export function extraerLineas(mupdf, doc, indice) {
       texto: texto.replace(/\s+$/, ''),
       bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
       origen: cs[0].origin,
+      // Caja de cada letra (para resaltar o subrayar parte de la línea)
+      cajas: cs.map((c) => {
+        const qx = [c.quad[0], c.quad[2], c.quad[4], c.quad[6]], qy = [c.quad[1], c.quad[3], c.quad[5], c.quad[7]];
+        return [Math.min(...qx), Math.min(...qy), Math.max(...qx), Math.max(...qy)];
+      }),
       // Ancho real de cada letra en el original (para imitar texto comprimido o estirado)
       // (distancia de cada letra a la siguiente: incluye el espaciado extra entre letras)
       letras: cs.slice(0, -1).map((ch, i) => ({ c: ch.c, w: Math.hypot(cs[i + 1].origin[0] - ch.origin[0], cs[i + 1].origin[1] - ch.origin[1]) })),
@@ -102,7 +107,7 @@ function aCp1252(texto) {
 const transformar = (m, [x, y]) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]];
 
 /**
- * ediciones: [{ pagina (0..), id (de extraerLineas), texto, tam?, color? }]
+ * ediciones: [{ pagina (0..), id (de extraerLineas), texto, dx?, dy? (desplazamiento en puntos), tam?, color? }]
  * Devuelve los bytes del PDF nuevo y cuántas líneas tuvieron que usar una letra parecida.
  */
 export function aplicarEdiciones(mupdf, bytes, ediciones) {
@@ -118,7 +123,7 @@ export function aplicarEdiciones(mupdf, bytes, ediciones) {
     const pagina = doc.loadPage(indice);
     const objPagina = pagina.getObject();
     const aPdf = mupdf.Matrix.invert(pagina.getTransform()); // de coordenadas vistas a coordenadas PDF
-    const cambios = eds.map((e) => ({ e, l: lineas.find((x) => x.id === e.id) })).filter((x) => x.l && x.e.texto !== x.l.texto);
+    const cambios = eds.map((e) => ({ e, l: lineas.find((x) => x.id === e.id) })).filter((x) => x.l && (x.e.texto !== x.l.texto || x.e.dx || x.e.dy));
     if (!cambios.length) continue;
 
     // 1) Quitar el texto original (solo el texto; imágenes y líneas se quedan)
@@ -196,9 +201,11 @@ export function aplicarEdiciones(mupdf, bytes, ediciones) {
       const espaciado = tc / (k * k); // Tc (en espacio de texto) también se ve afectado por la escala
       tam = tamReal;
       const [r, g, b] = (e.color || l.color).map((v) => Math.max(0, Math.min(1, v)).toFixed(3));
-      const [ox, oy] = transformar(aPdf, l.origen);
+      // Si la línea se movió, se escribe en el sitio nuevo
+      const origen = [l.origen[0] + (e.dx || 0), l.origen[1] + (e.dy || 0)];
+      const [ox, oy] = transformar(aPdf, origen);
       // Dirección de la escritura en el espacio PDF (tiene en cuenta páginas giradas)
-      const [dx0, dy0] = transformar(aPdf, [l.origen[0] + l.dir[0], l.origen[1] + l.dir[1]]);
+      const [dx0, dy0] = transformar(aPdf, [origen[0] + l.dir[0], origen[1] + l.dir[1]]);
       const ux = dx0 - ox, uy = dy0 - oy, len = Math.hypot(ux, uy) || 1;
       const cos = ux / len, sin = uy / len;
       ops += `BT /${nombre} ${tam.toFixed(3)} Tf ${r} ${g} ${b} rg ${escalaH.toFixed(3)} Tz ${espaciado.toFixed(4)} Tc 0 Tw ${cos.toFixed(5)} ${sin.toFixed(5)} ${(-sin).toFixed(5)} ${cos.toFixed(5)} ${ox.toFixed(3)} ${oy.toFixed(3)} Tm <${cadena}> Tj ET\n`;
@@ -218,4 +225,23 @@ export function aplicarEdiciones(mupdf, bytes, ediciones) {
   }
   const salida = doc.saveToBuffer('garbage=compact,compress').asUint8Array();
   return { bytes: salida, sustituidas };
+}
+
+/**
+ * Añade resaltados, subrayados y tachados como anotaciones reales del PDF
+ * (se pueden ver, quitar o cambiar en cualquier lector de PDF).
+ * resaltes: [{ pagina (0..), tipo: 'Highlight' | 'Underline' | 'StrikeOut', color: [r, g, b] (0-1), rects: [[x0, y0, x1, y1]] }]
+ */
+export function aplicarResaltes(mupdf, bytes, resaltes) {
+  const doc = mupdf.Document.openDocument(bytes, 'application/pdf');
+  const paginas = new Map();
+  for (const r of resaltes) {
+    if (!r.rects.length) continue;
+    if (!paginas.has(r.pagina)) paginas.set(r.pagina, doc.loadPage(r.pagina));
+    const a = paginas.get(r.pagina).createAnnotation(r.tipo);
+    a.setColor(r.color);
+    a.setQuadPoints(r.rects.map(([x0, y0, x1, y1]) => [x0, y0, x1, y0, x0, y1, x1, y1]));
+    a.update();
+  }
+  return doc.saveToBuffer('compress').asUint8Array();
 }

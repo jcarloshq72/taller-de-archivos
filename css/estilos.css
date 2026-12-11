@@ -24,25 +24,41 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 18
 a { color: var(--acento-oscuro); }
 h1, h2, h3 { line-height: 1.2; }
 
-/* Cabecera y pie */
-.cabecera {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 12px 22px; background: var(--tarjeta); border-bottom: 1px solid var(--borde);
-  position: sticky; top: 0; z-index: 20;
-}
-.marca { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--tinta); font-size: 1.35rem; font-weight: 700; }
+/* Cabecera (cinta superior): marca, título de la vista, buscador y, en los editores, su barra de herramientas */
+.cabecera { position: sticky; top: 0; z-index: 20; background: var(--tarjeta); border-bottom: 1px solid var(--borde); box-shadow: 0 1px 6px rgba(47, 72, 88, .06); }
+.cinta-principal { display: flex; align-items: center; gap: 14px; padding: 8px 20px; min-height: 56px; }
+.marca { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--tinta); font-size: 1.3rem; font-weight: 700; flex: none; white-space: nowrap; }
 .marca b { color: var(--acento); font-weight: 700; margin: 0 .25em; }
-.sello { font-size: .85rem; background: #e9f4ef; color: var(--verde); padding: 6px 12px; border-radius: 999px; }
+.sello { font-size: .82rem; background: #e9f4ef; color: var(--verde); padding: 6px 12px; border-radius: 999px; flex: none; white-space: nowrap; }
+.contexto { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding-left: 14px; border-left: 1px solid var(--borde); }
+.contexto:empty { border: 0; }
+.contexto .volver {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: #f1ebe2; color: var(--tinta); text-decoration: none; font-size: 1.1rem; font-weight: 700;
+}
+.contexto .volver:hover { background: var(--acento); color: #fff; }
+.contexto-textos { min-width: 0; }
+.contexto h1 { font-size: 1.05rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contexto p { font-size: .8rem; margin: 1px 0 0; color: var(--tinta-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.info { position: relative; flex: none; }
+.info summary {
+  list-style: none; cursor: pointer; font-size: .82rem; padding: 5px 10px; border-radius: 999px; background: #fff6e5; border: 1px solid #f0d9a8; white-space: nowrap; user-select: none;
+}
+.info summary::-webkit-details-marker { display: none; }
+.info[open] summary { background: #ffe9bf; }
+.info .globo {
+  position: absolute; top: calc(100% + 8px); left: 0; width: min(420px, 80vw); z-index: 30; background: #fff6e5; border: 1px solid #f0d9a8;
+  border-radius: 10px; padding: 10px 14px; font-size: .88rem; line-height: 1.45; box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+}
+.buscador { flex: 0 1 300px; min-width: 160px; }
+.buscador input { width: 100%; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--borde); font-size: .92rem; background: #fffdf9; }
+.buscador input:focus { outline: 2px solid var(--acento); outline-offset: 0; background: #fff; }
+.cinta-herr:empty { display: none; }
+.cinta-herr { border-top: 1px solid var(--borde); padding: 6px 20px; background: #fffdf9; }
+.cinta-herr .barra-herr { border: 0; padding: 0; margin: 0; background: none; border-radius: 0; gap: 5px; }
+.cinta-herr .boton.peque { padding: 5px 10px; font-size: .84rem; }
 .pie { text-align: center; font-size: .85rem; color: var(--tinta-suave); padding: 20px; border-top: 1px solid var(--borde); background: var(--tarjeta); }
 .pie p { margin: 4px auto; max-width: 760px; }
-
-/* Portada */
-.portada { text-align: center; margin: 4px 0 14px; }
-.portada h1 { font-size: clamp(1.4rem, 3.4vw, 2.1rem); margin: 0 0 6px; }
-.portada p { color: var(--tinta-suave); margin: 0 auto; max-width: 640px; }
-.buscador { margin: 14px auto 0; max-width: 420px; }
-.buscador input { width: 100%; padding: 11px 16px; border-radius: 999px; border: 1px solid var(--borde); font-size: 1rem; }
-.portada p.consejo { font-size: .85rem; margin-top: 10px; }
 
 /* Las categorías se reparten en columnas (tipo mosaico) para aprovechar el ancho y no tener que bajar tanto. */
 /* Las categorías pueden continuar en la columna siguiente: así todas las columnas quedan casi igual de altas. */
@@ -85,10 +101,7 @@ main.portada-ancha { max-width: none; padding-left: 24px; padding-right: 24px; }
 .toast .icon-btn { color: inherit; flex: none; }
 
 /* Vista de herramienta */
-.volver { display: inline-block; margin-bottom: 10px; text-decoration: none; font-size: .95rem; }
-.titulo-herr { text-align: center; margin-bottom: 18px; }
-.titulo-herr h1 { margin: 0 0 6px; font-size: clamp(1.5rem, 3.5vw, 2.1rem); }
-.titulo-herr p { margin: 0 auto; color: var(--tinta-suave); max-width: 680px; }
+main.vista-ancha { max-width: none; padding: 14px 16px 40px; }
 .aviso { background: #fff6e5; border: 1px solid #f0d9a8; border-radius: 10px; padding: 10px 14px; font-size: .9rem; margin: 0 auto 16px; max-width: 760px; }
 
 .zona {
@@ -185,16 +198,48 @@ main.portada-ancha { max-width: none; padding-left: 24px; padding-right: 24px; }
 .mini.arrastrando { opacity: .4; }
 .mini.marcada { outline: 3px solid var(--acento); }
 
-/* Editor de PDF: texto editable sobre la página */
-.hoja-pdf { position: relative; margin: 0 auto; box-shadow: 0 2px 10px rgba(0,0,0,.25); background: #fff; }
-.hoja-pdf .canvas-container { position: absolute !important; inset: 0; box-shadow: none !important; margin: 0 !important; }
+/* Editor de PDF: todas las páginas seguidas, con capas para resaltes, dibujos y texto editable */
+.paginas-pdf { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 18px 8px 30px; background: #e8e1d6; border-radius: 12px; overflow-x: auto; }
+.pagina-pdf { margin: 0; scroll-margin-top: calc(var(--alto-cabecera, 110px) + 12px); }
+.pagina-pdf figcaption { text-align: center; font-size: .78rem; color: var(--tinta-suave); margin-top: 6px; }
+.hoja-pdf { position: relative; box-shadow: 0 2px 10px rgba(0,0,0,.25); background: #fff; }
+.hoja-pdf .fondo-pdf { position: absolute; inset: 0; width: 100%; height: 100%; }
+.capa-resalte { position: absolute; inset: 0; pointer-events: none; z-index: 2; mix-blend-mode: multiply; }
+.resalte { position: absolute; }
+.resalte.Highlight { background: var(--c); }
+.resalte.Underline { border-bottom: 2px solid var(--c); filter: saturate(1.6) brightness(.8); }
+.resalte.StrikeOut { background: linear-gradient(var(--c), var(--c)) center / 100% 2px no-repeat; filter: saturate(1.6) brightness(.8); }
+.capa-fabric { position: absolute; inset: 0; z-index: 3; }
+.capa-fabric .canvas-container { position: absolute !important; inset: 0; }
 .capa-texto { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
-.hoja-pdf.modo-texto .capa-texto { pointer-events: auto; }
+.paginas-pdf:is([data-modo=texto], [data-modo=mover], [data-modo=resaltar]) .capa-texto { pointer-events: auto; }
+.paginas-pdf:is([data-modo=mover], [data-modo=resaltar]) .capa-texto { touch-action: none; user-select: none; }
+.paginas-pdf[data-modo=mover] .capa-texto { cursor: crosshair; }
+.paginas-pdf[data-modo=resaltar] .capa-texto, .paginas-pdf[data-modo=resaltar] .linea-pdf { cursor: text; }
+.tapa-pdf { position: absolute; pointer-events: none; }
 .linea-pdf { position: absolute; white-space: pre; transform-origin: left center; cursor: text; border-radius: 2px; outline: none; padding: 0 1px; box-sizing: content-box; }
-.modo-texto .linea-pdf:hover { outline: 1.5px dashed rgba(217, 102, 59, .9); background-color: rgba(217, 102, 59, .08); }
+.paginas-pdf[data-modo=texto] .linea-pdf:hover { outline: 1.5px dashed rgba(217, 102, 59, .9); background-color: rgba(217, 102, 59, .08); }
+.paginas-pdf[data-modo=mover] .linea-pdf { cursor: move; }
+.paginas-pdf[data-modo=mover] .linea-pdf:hover { outline: 1.5px dashed rgba(58, 124, 165, .9); }
 .linea-pdf.editada { outline: 1px solid rgba(46, 139, 110, .6); }
 .linea-pdf.editada:not([contenteditable=true]) { transform: scaleX(var(--ex, 1)); }
-.linea-pdf[contenteditable=true] { outline: 2px solid var(--acento) !important; z-index: 2; }
+.linea-pdf[contenteditable=true] { outline: 2px solid var(--acento) !important; z-index: 2; background: #fff; }
+.linea-pdf.seleccionada { outline: 2px solid #3a7ca5 !important; background-color: rgba(58, 124, 165, .14); z-index: 2; }
+.marco-sel { position: absolute; border: 1.5px dashed #3a7ca5; background: rgba(58, 124, 165, .1); pointer-events: none; }
+.muestras { display: inline-flex; gap: 3px; align-items: center; }
+.muestra { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: var(--c); box-shadow: 0 0 0 1px var(--borde); cursor: pointer; padding: 0; }
+.muestra.elegida { box-shadow: 0 0 0 2px var(--tinta); }
+.pagina-info { white-space: nowrap; }
+.barra-herr .estado-cinta .estado { margin: 0; min-height: 0; font-size: .82rem; text-align: left; }
+.barra-herr .estado-cinta .barra { margin: 4px 0 0; width: 140px; }
+.barra-herr .ayuda { font-size: .8rem; color: var(--verde); }
+
+/* Ventana con el resultado */
+.modal { position: fixed; inset: 0; z-index: 60; background: rgba(30, 40, 50, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal-caja { position: relative; width: min(620px, 100%); background: #fff; border-radius: var(--radio); padding-bottom: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
+.modal-caja .panel { margin: 0; border: 0; box-shadow: none; }
+.modal-caja .ayuda { margin: 0; padding: 0 18px 6px; font-size: .85rem; color: var(--tinta-suave); }
+.modal-caja .cerrar { position: absolute; top: 10px; right: 10px; z-index: 2; }
 
 /* Editores */
 .barra-herr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; margin-bottom: 12px; }
@@ -221,8 +266,6 @@ textarea.editor-texto {
 
 @media (max-width: 600px) {
   main { padding: 16px 12px 36px; }
-  .portada p:not(.consejo) { font-size: .92rem; }
-  .portada p.consejo { display: none; }
   /* En el celular, dos herramientas por fila con icono y nombre (la descripción ocupa demasiado). */
   .categoria { padding-bottom: 12px; }
   main.portada-ancha { padding-left: 12px; padding-right: 12px; }
@@ -234,5 +277,25 @@ textarea.editor-texto {
   .tarjeta strong { font-size: .86rem; line-height: 1.2; }
   .tarjeta span.desc { display: none; }
   .hoja { padding: 28px 20px; }
-  .sello { font-size: .75rem; }
+}
+/* Pantallas medianas: el sello queda solo como candado y la descripción se oculta */
+@media (max-width: 1100px) {
+  .sello-texto { display: none; }
+  .sello { padding: 6px 9px; }
+}
+@media (max-width: 760px) {
+  .cinta-principal { flex-wrap: wrap; gap: 8px 10px; padding: 8px 12px; }
+  .marca { font-size: 1.1rem; }
+  .marca img { width: 28px; height: 28px; }
+  .sello { display: none; }
+  /* Dentro de una herramienta: solo logo, título y ayuda en una fila (el buscador queda en la portada) */
+  .cabecera:has(.contexto .volver) .marca span, .cabecera:has(.contexto .volver) .buscador { display: none; }
+  .cabecera:has(.contexto .volver) .contexto { order: 0; flex-basis: auto; }
+  .contexto { order: 3; flex-basis: 100%; padding-left: 0; border-left: 0; }
+  .contexto p, .info-texto { display: none; }
+  .buscador { flex: 1 1 120px; }
+  /* La barra de un editor se desliza de lado en vez de ocupar varias filas */
+  .cinta-herr { padding: 6px 10px; overflow-x: auto; }
+  .cinta-herr .barra-herr { flex-wrap: nowrap; width: max-content; }
+  .info .globo { position: fixed; left: 12px; right: 12px; top: auto; width: auto; }
 }
