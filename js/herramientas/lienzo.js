@@ -1,9 +1,9 @@
 // Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
 // copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110231';
-import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110231';
-import { abrirEditorPdf } from './editar-pdf.js?v=202612110231';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110257';
+import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110257';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612110257';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = [595.28, 841.89];
@@ -25,8 +25,8 @@ const ayuda = h('div', {},
   h('ul', { style: 'margin:0;padding-left:18px' },
     h('li', {}, h('b', {}, 'Mesa: '), 'arrastra las pilas a donde quieras. Suelta una pila sobre otra para unirlas. Clic: abrir · Ctrl/Mayús+clic: elegir varias · doble clic: ver en grande · doble clic en el nombre: renombrar.'),
     h('li', {}, h('b', {}, 'Hojas: '), 'arrástralas para ordenarlas, o suéltalas sobre otra pila (o en un hueco de la mesa para crear una pila nueva). Doble clic: ver en grande.'),
-    h('li', {}, h('b', {}, 'Atajos: '), 'Ctrl+Z deshacer · Ctrl+Y rehacer · Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar (también imágenes copiadas) · Ctrl+D duplicar · Ctrl+A todo · Supr eliminar · R / Mayús+R girar · Ctrl+E editar · Ctrl+S guardar · F2 renombrar · Intro ver en grande · Esc quitar selección.'),
-    h('li', {}, h('b', {}, 'Separador: '), 'arrastra la línea entre la mesa y las hojas para dar más espacio a una u otra.')));
+    h('li', {}, h('b', {}, 'Atajos: '), 'Ctrl+Z deshacer · Ctrl+Y rehacer · Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar (también imágenes copiadas) · Ctrl+D duplicar · Ctrl+A todo · Supr eliminar · R / Mayús+R girar · Ctrl+E editar · Ctrl+S guardar · F2 renombrar · Intro ver en grande · H minimizar/mostrar hojas · Esc quitar selección.'),
+    h('li', {}, h('b', {}, 'Separador: '), 'arrastra la línea entre la mesa y las hojas para dar más espacio a una u otra. «▾ Minimizar» (o doble clic en la línea) oculta las hojas y la mesa ocupa toda la pantalla.')));
 
 const lienzo = {
   id: 'lienzo', acepta: ACEPTA, varios: true, ancha: true, icono: '🗃️', titulo: 'Lienzo de archivos',
@@ -108,13 +108,27 @@ const lienzo = {
       guardar: b('💾 Guardar', 'Descargar este archivo como PDF', () => abierta && guardar([abierta]), 'primario'),
     };
     const hojas = h('div', { class: 'lz-hojas' });
+    const btnMin = h('button', { type: 'button', class: 'lz-btn lz-min', onclick: () => minimizarBanco() });
     const banco = h('section', { class: 'lz-banco' },
       h('div', { class: 'lz-banco-cab' }, tituloBanco,
-        h('div', { class: 'lz-banco-herr' }, bb.izq, bb.der, bb.anular, bb.eliminar, bb.sacar, bb.separar, bb.duplicar, bb.blanca, bb.invertir, bb.todas, bb.ver, bb.editar, bb.guardar)),
+        h('div', { class: 'lz-banco-herr' }, btnMin, bb.izq, bb.der, bb.anular, bb.eliminar, bb.sacar, bb.separar, bb.duplicar, bb.blanca, bb.invertir, bb.todas, bb.ver, bb.editar, bb.guardar)),
       hojas);
 
     const raiz = h('div', { class: 'lz', style: '--tam:140px' }, mesa, separador, banco);
     c.append(zona, raiz);
+
+    // Minimizar el panel de hojas para dar toda la pantalla a la mesa (se recuerda para la próxima vez).
+    function minimizarBanco(min = !raiz.classList.contains('banco-min')) {
+      raiz.classList.toggle('banco-min', min);
+      btnMin.textContent = min ? '▴ Mostrar hojas' : '▾ Minimizar';
+      btnMin.title = min ? 'Volver a mostrar el panel de hojas (H)' : 'Ocultar el panel de hojas para tener más espacio en la mesa (H)';
+      try { localStorage.setItem('lienzo-banco-min', min ? '1' : ''); } catch { /* sin almacenamiento */ }
+    }
+    let empezarMin = false;
+    try { empezarMin = localStorage.getItem('lienzo-banco-min') === '1'; } catch { /* sin almacenamiento */ }
+    minimizarBanco(empezarMin);
+    separador.addEventListener('dblclick', () => minimizarBanco());
+    separador.addEventListener('click', () => { if (raiz.classList.contains('banco-min')) minimizarBanco(false); });
     window.addEventListener('resize', ajustarAlto);
     document.addEventListener('keydown', teclas);
     document.addEventListener('paste', alPegar);
@@ -132,6 +146,7 @@ const lienzo = {
     // Separador entre la mesa y las hojas
     separador.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (raiz.classList.contains('banco-min')) return;
       separador.setPointerCapture(e.pointerId);
       const y0 = e.clientY, alto0 = mesa.offsetHeight, total = raiz.clientHeight;
       const mover = (ev) => raiz.style.setProperty('--alto-mesa', Math.max(120, Math.min(total - 140, alto0 + ev.clientY - y0)) + 'px');
@@ -1180,7 +1195,8 @@ const lienzo = {
       } else if (e.key === 'Enter') {
         const p = foco === 'banco' ? pilaAbierta() : pilaPorId([...selPilas].pop() || abierta);
         if (p) { e.preventDefault(); verArchivo(p, foco === 'banco' ? Math.max(0, p.paginas.findIndex((x) => selHojas.has(x.id))) : 0); }
-      } else if (e.key === 'Escape') { selHojas.clear(); selPilas.clear(); refrescar(); }
+      } else if (!ctrl && !e.altKey && k === 'h') { minimizarBanco(); }
+      else if (e.key === 'Escape') { selHojas.clear(); selPilas.clear(); refrescar(); }
     }
 
     // ---------------- Guardar ----------------

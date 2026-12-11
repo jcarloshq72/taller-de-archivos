@@ -72,7 +72,7 @@
 
 /* Hojas de la pila abierta */
 .lz-banco { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 8px 12px 6px; box-shadow: var(--sombra); }
-.lz-banco.vacio .lz-banco-herr { display: none; }
+.lz-banco.vacio .lz-banco-herr > :not(.lz-min) { display: none; }
 .lz-banco.vacio h3 { font-weight: 400; color: var(--tinta-suave); }
 .lz-banco-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .lz-banco-cab h3 { margin: 0; font-size: .95rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -136,3 +136,12 @@
 .lz-menu button.peligro:hover { background: #fdecea; }
 .lz-menu kbd { font-family: inherit; font-size: .75rem; color: var(--tinta-suave); }
 .lz-menu-sep { height: 1px; background: var(--borde); margin: 4px 6px; }
+
+/* Panel de hojas minimizado: solo queda su barra de título y la mesa ocupa el resto */
+.lz.banco-min { grid-template-rows: minmax(0, 1fr) 10px auto; }
+.lz.banco-min .lz-hojas, .lz.banco-min .lz-banco-herr > :not(.lz-min) { display: none; }
+.lz.banco-min .lz-banco { padding-bottom: 8px; }
+.lz.banco-min .lz-separador { cursor: pointer; }
+.lz-min { font-weight: 600; }
+.lz.pila-en-vuelo.banco-min .lz-banco::after { inset: 4px; font-size: .9rem; }
+@media (max-width: 600px) { .lz.banco-min { grid-template-rows: 70vh 10px auto; } }
