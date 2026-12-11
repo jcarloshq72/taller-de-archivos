@@ -57,8 +57,6 @@ h1, h2, h3 { line-height: 1.2; }
 .cinta-herr { border-top: 1px solid var(--borde); padding: 6px 20px; background: #fffdf9; }
 .cinta-herr .barra-herr { border: 0; padding: 0; margin: 0; background: none; border-radius: 0; gap: 5px; }
 .cinta-herr .boton.peque { padding: 5px 10px; font-size: .84rem; }
-.pie { text-align: center; font-size: .85rem; color: var(--tinta-suave); padding: 20px; border-top: 1px solid var(--borde); background: var(--tarjeta); }
-.pie p { margin: 4px auto; max-width: 760px; }
 
 /* Las categorías se reparten en columnas (tipo mosaico) para aprovechar el ancho y no tener que bajar tanto. */
 /* Las categorías pueden continuar en la columna siguiente: así todas las columnas quedan casi igual de altas. */

@@ -1,11 +1,11 @@
-import { h } from './util.js?v=202612110111';
-import { aceptado, entregarAlAbrir, avisar } from './ui.js?v=202612110111';
-import pdf from './herramientas/pdf.js?v=202612110111';
-import convertir from './herramientas/convertir.js?v=202612110111';
-import imagenes from './herramientas/imagenes.js?v=202612110111';
-import otros from './herramientas/otros.js?v=202612110111';
-import seguridad from './herramientas/seguridad.js?v=202612110111';
-import lienzo from './herramientas/lienzo.js?v=202612110111';
+import { h } from './util.js?v=202612110140';
+import { aceptado, entregarAlAbrir, avisar } from './ui.js?v=202612110140';
+import pdf from './herramientas/pdf.js?v=202612110140';
+import convertir from './herramientas/convertir.js?v=202612110140';
+import imagenes from './herramientas/imagenes.js?v=202612110140';
+import otros from './herramientas/otros.js?v=202612110140';
+import seguridad from './herramientas/seguridad.js?v=202612110140';
+import lienzo from './herramientas/lienzo.js?v=202612110140';
 
 const CATEGORIAS = [
   { nombre: 'Organizar varios archivos', color: '#b5654a', herramientas: lienzo },
