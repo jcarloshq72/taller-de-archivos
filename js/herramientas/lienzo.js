@@ -1,13 +1,15 @@
-// Lienzo de archivos: una mesa de trabajo donde cada archivo es una pila de hojas.
-// Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas,
-// eliminarlas y guardar el resultado como PDF. Todo ocurre en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110111';
-import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110111';
+// Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
+// Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
+// copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110140';
+import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110140';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612110140';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = [595.28, 841.89];
 const esPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 const esImagen = (f) => f.type.startsWith('image/') || esHeic(f) || /\.(jpe?g|png|webp|gif|bmp|avif|svg)$/i.test(f.name);
+const plural = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
 
 // Hoja de estilos propia (lleva la misma versión que este archivo, para que la caché no la deje vieja).
 function cargarEstilos() {
@@ -18,82 +20,174 @@ function cargarEstilos() {
 let contador = 0;
 const nuevoId = (p) => `${p}${++contador}`;
 
+const ayuda = h('div', {},
+  h('p', { style: 'margin:0 0 6px' }, 'Arriba está la mesa con tus archivos; abajo, las hojas del archivo abierto.'),
+  h('ul', { style: 'margin:0;padding-left:18px' },
+    h('li', {}, h('b', {}, 'Mesa: '), 'arrastra las pilas a donde quieras. Suelta una pila sobre otra para unirlas. Clic: abrir · Ctrl/Mayús+clic: elegir varias · doble clic: ver en grande · doble clic en el nombre: renombrar.'),
+    h('li', {}, h('b', {}, 'Hojas: '), 'arrástralas para ordenarlas, o suéltalas sobre otra pila (o en un hueco de la mesa para crear una pila nueva). Doble clic: ver en grande.'),
+    h('li', {}, h('b', {}, 'Atajos: '), 'Ctrl+Z deshacer · Ctrl+Y rehacer · Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar (también imágenes copiadas) · Ctrl+D duplicar · Ctrl+A todo · Supr eliminar · R / Mayús+R girar · Ctrl+E editar · Ctrl+S guardar · F2 renombrar · Intro ver en grande · Esc quitar selección.'),
+    h('li', {}, h('b', {}, 'Separador: '), 'arrastra la línea entre la mesa y las hojas para dar más espacio a una u otra.')));
+
 const lienzo = {
   id: 'lienzo', acepta: ACEPTA, varios: true, ancha: true, icono: '🗃️', titulo: 'Lienzo de archivos',
-  claves: 'paperport mesa escritorio organizar varios archivos pilas deshojar unir juntar separar rotar girar anular eliminar mover hojas paginas imagenes',
-  desc: 'Pon muchos PDF e imágenes sobre una mesa: únelos, deshójalos, mueve hojas entre ellos, gíralos, anúlalos y guarda el resultado.',
+  claves: 'paperport mesa escritorio organizar varios archivos pilas deshojar unir juntar separar rotar girar anular eliminar mover hojas paginas imagenes copiar pegar editar',
+  desc: 'Pon muchos PDF e imágenes sobre una mesa: muévelos, únelos, deshójalos, gíralos, anúlalos, edítalos y guarda el resultado.',
+  aviso: ayuda,
   async montar(c) {
     cargarEstilos();
-    const alSalir = () => { window.removeEventListener('hashchange', alSalir); document.removeEventListener('keydown', teclas); };
+    const alSalir = () => {
+      window.removeEventListener('hashchange', alSalir);
+      window.removeEventListener('resize', ajustarAlto);
+      document.removeEventListener('keydown', teclas);
+      document.removeEventListener('paste', alPegar);
+    };
     window.addEventListener('hashchange', alSalir);
 
     // ---------------- Estado ----------------
-    const fuentes = new Map();     // id → { tipo: 'pdf'|'imagen'|'blanca', archivo, bytes, doc, ancho, alto }
-    let pilas = [];                // [{ id, nombre, paginas: [{ id, f, i, giro, anulada }] }]
-    let abierta = null;            // id de la pila que se ve en la mesa de trabajo
+    const fuentes = new Map();     // id → { tipo: 'pdf'|'imagen'|'blanca', archivo, bytes, doc, img, ancho, alto }
+    let pilas = [];                // [{ id, nombre, x, y, paginas: [{ id, f, i, giro, anulada }] }] (la última queda encima)
+    let abierta = null;            // id de la pila cuyas hojas se ven abajo
     const selPilas = new Set();
     const selHojas = new Set();
     let ultimaPila = null, ultimaHoja = null; // para seleccionar rangos con Mayús
+    let foco = 'mesa';             // zona donde se hizo clic por última vez (decide a qué afectan los atajos)
+    let portapapeles = null;       // { tipo: 'pilas', pilas } | { tipo: 'hojas', hojas, nombre }
     const historial = [], rehacerPila = [];
     fuentes.set('blanca', { tipo: 'blanca' });
 
     const estado = crearEstado();
+    estado.el.classList.add('estado-cinta');
     const entrada = h('input', { type: 'file', accept: ACEPTA, multiple: true, class: 'oculto', onchange: () => { if (entrada.files.length) agregarArchivos([...entrada.files]); entrada.value = ''; } });
     const zona = zonaArchivos({ accept: ACEPTA, multiple: true, texto: 'Arrastra aquí tus PDF e imágenes (todos los que quieras) o haz clic para elegirlos', alElegir: agregarArchivos });
 
     const b = (texto, titulo, fn, clase = '') => h('button', { type: 'button', class: 'lz-btn ' + clase, title: titulo, onclick: fn }, texto);
     const btn = {
-      anadir: b('➕ Añadir', 'Añadir más archivos', () => entrada.click(), 'primario'),
+      anadir: b('➕ Añadir', 'Añadir más archivos (también puedes soltarlos en la mesa o pegarlos con Ctrl+V)', () => entrada.click(), 'primario'),
       deshacer: b('↶', 'Deshacer (Ctrl+Z)', deshacer),
       rehacer: b('↷', 'Rehacer (Ctrl+Y)', rehacer),
-      unir: b('🧩 Unir', 'Unir las pilas seleccionadas en una sola (en el orden de la mesa)', unirSeleccion),
+      unir: b('🧩 Unir', 'Unir las pilas seleccionadas en una sola (Ctrl+M)', unirSeleccion),
       deshojar: b('🍃 Deshojar', 'Separar cada hoja en su propia pila', deshojarSeleccion),
-      izq: b('↺', 'Girar a la izquierda (Mayús+R)', () => girarSeleccion(-90)),
-      der: b('↻', 'Girar a la derecha (R)', () => girarSeleccion(90)),
-      duplicar: b('⧉ Duplicar', 'Duplicar las pilas seleccionadas', duplicarPilas),
-      eliminar: b('🗑️ Eliminar', 'Quitar las pilas seleccionadas de la mesa (Supr)', eliminarPilas),
-      ordenar: b('A↓Z', 'Ordenar las pilas por nombre', ordenarPilas),
-      guardar: b('💾 Guardar selección', 'Descargar las pilas seleccionadas como PDF', () => guardar([...selPilas])),
-      guardarTodo: b('⬇️ Guardar todo', 'Descargar todas las pilas (una sola: PDF; varias: ZIP con un PDF por pila)', () => guardar(pilas.map((p) => p.id)), 'primario'),
+      izq: b('↺', 'Girar a la izquierda (Mayús+R)', () => girarPilas(-90)),
+      der: b('↻', 'Girar a la derecha (R)', () => girarPilas(90)),
+      ver: b('👁️ Ver', 'Ver el archivo en grande (doble clic o Intro)', () => { const p = pilaPorId([...selPilas].pop() || abierta); if (p) verArchivo(p, 0); }),
+      editar: b('✏️ Editar', 'Editar el archivo con el editor de PDF y guardar los cambios aquí mismo (Ctrl+E)', () => editarPila(pilaPorId([...selPilas].pop() || abierta))),
+      duplicar: b('⧉', 'Duplicar las pilas seleccionadas (Ctrl+D)', duplicarPilas),
+      eliminar: b('🗑️', 'Quitar las pilas seleccionadas de la mesa (Supr)', eliminarPilas),
+      acomodar: b('▦ Acomodar', 'Poner las pilas en orden, en filas', () => { guardarHistorial(); acomodar(ordenLectura()); pintar(); }),
+      ordenar: b('A↓Z', 'Acomodar las pilas por nombre', ordenarPilas),
+      guardar: b('💾 Guardar selección', 'Descargar las pilas seleccionadas como PDF (Ctrl+S)', () => guardar([...selPilas])),
+      guardarTodo: b('⬇️ Guardar todo', 'Descargar todas las pilas (una sola: PDF; varias: ZIP con un PDF por pila)', () => guardar(ordenLectura().map((p) => p.id)), 'primario'),
     };
-    const tam = h('input', { type: 'range', min: 90, max: 260, step: 10, value: 150, title: 'Tamaño de las miniaturas', oninput: () => raiz.style.setProperty('--tam', tam.value + 'px') });
-    const barra = h('div', { class: 'lz-barra', role: 'toolbar', 'aria-label': 'Herramientas del lienzo' },
-      btn.anadir, entrada, h('span', { class: 'lz-sep' }),
-      btn.deshacer, btn.rehacer, h('span', { class: 'lz-sep' }),
-      btn.unir, btn.deshojar, btn.izq, btn.der, btn.duplicar, btn.eliminar, btn.ordenar,
-      h('span', { class: 'lz-hueco' }),
-      h('label', { class: 'lz-tam', title: 'Tamaño de las miniaturas' }, '🔍', tam),
-      btn.guardar, btn.guardarTodo);
+    const tam = h('input', { type: 'range', min: 90, max: 260, step: 10, value: 140, title: 'Tamaño de las miniaturas', oninput: cambiarTamano });
+    const barra = h('div', { class: 'barra-herr lz-barra', role: 'toolbar', 'aria-label': 'Herramientas del lienzo' },
+      btn.anadir, entrada, h('span', { class: 'sep' }),
+      btn.deshacer, btn.rehacer, h('span', { class: 'sep' }),
+      btn.unir, btn.deshojar, btn.izq, btn.der, btn.ver, btn.editar, btn.duplicar, btn.eliminar, h('span', { class: 'sep' }),
+      btn.acomodar, btn.ordenar,
+      h('label', { class: 'lz-tam', title: 'Tamaño de las miniaturas' }, '🔍', tam), h('span', { class: 'sep' }),
+      btn.guardar, btn.guardarTodo, estado.el);
 
-    const mesa = h('div', { class: 'lz-mesa', tabindex: 0, 'aria-label': 'Mesa con las pilas de archivos' });
-    const ayudaMesa = h('p', { class: 'lz-ayuda' }, 'Clic: seleccionar y abrir · Ctrl/Mayús+clic: seleccionar varias · Arrastra una pila sobre otra para unirlas · Arrastra al borde para reordenar · Doble clic en el nombre: renombrar');
+    const superficie = h('div', { class: 'lz-superficie' });
+    const mesa = h('div', { class: 'lz-mesa', tabindex: 0, 'aria-label': 'Mesa con las pilas de archivos' }, superficie);
+    const separador = h('div', { class: 'lz-separador', role: 'separator', 'aria-orientation': 'horizontal', title: 'Arrastra para cambiar el tamaño de la mesa y de las hojas' });
     const tituloBanco = h('h3', {});
     const bb = {
-      izq: b('↺', 'Girar las hojas seleccionadas a la izquierda', () => girarHojas(-90)),
-      der: b('↻', 'Girar las hojas seleccionadas a la derecha', () => girarHojas(90)),
+      izq: b('↺', 'Girar las hojas seleccionadas a la izquierda (Mayús+R)', () => girarHojas(-90)),
+      der: b('↻', 'Girar las hojas seleccionadas a la derecha (R)', () => girarHojas(90)),
       anular: b('🚫 Anular', 'Marcar o desmarcar las hojas seleccionadas como ANULADAS (se guardan con un sello rojo)', anularHojas),
-      eliminar: b('🗑️ Eliminar', 'Eliminar las hojas seleccionadas (Supr)', eliminarHojas),
-      sacar: b('📤 Sacar a pila nueva', 'Mover las hojas seleccionadas a una pila nueva', sacarHojas),
+      eliminar: b('🗑️', 'Eliminar las hojas seleccionadas (Supr)', eliminarHojas),
+      sacar: b('📤 A pila nueva', 'Mover las hojas seleccionadas a una pila nueva', sacarHojas),
       separar: b('✂️ Separar aquí', 'Partir la pila en dos: desde la primera hoja seleccionada empieza una pila nueva', separarAqui),
-      duplicar: b('⧉ Duplicar', 'Duplicar las hojas seleccionadas', duplicarHojas),
+      duplicar: b('⧉', 'Duplicar las hojas seleccionadas (Ctrl+D)', duplicarHojas),
       blanca: b('📄 Hoja en blanco', 'Insertar una hoja en blanco (después de la selección o al final)', insertarBlanca),
-      invertir: b('⇅ Invertir orden', 'Invertir el orden de las hojas de esta pila', invertirOrden),
-      todas: b('☑️ Todas', 'Seleccionar todas las hojas (Ctrl+A)', () => { const p = pilaAbierta(); if (p) { p.paginas.forEach((x) => selHojas.add(x.id)); pintar(); } }),
-      guardar: b('💾 Guardar esta pila', 'Descargar esta pila como PDF', () => abierta && guardar([abierta]), 'primario'),
+      invertir: b('⇅', 'Invertir el orden de las hojas', invertirOrden),
+      todas: b('☑️', 'Seleccionar todas las hojas (Ctrl+A)', () => { const p = pilaAbierta(); if (p) { foco = 'banco'; p.paginas.forEach((x) => selHojas.add(x.id)); refrescar(); } }),
+      ver: b('👁️', 'Ver en grande (doble clic o Intro)', () => { const p = pilaAbierta(); if (p) verArchivo(p, Math.max(0, p.paginas.findIndex((x) => selHojas.has(x.id)))); }),
+      editar: b('✏️ Editar', 'Editar este archivo y guardar los cambios aquí mismo (Ctrl+E)', () => editarPila(pilaAbierta())),
+      guardar: b('💾 Guardar', 'Descargar este archivo como PDF', () => abierta && guardar([abierta]), 'primario'),
     };
     const hojas = h('div', { class: 'lz-hojas' });
     const banco = h('section', { class: 'lz-banco' },
       h('div', { class: 'lz-banco-cab' }, tituloBanco,
-        h('div', { class: 'lz-banco-herr' }, bb.izq, bb.der, bb.anular, bb.eliminar, bb.sacar, bb.separar, bb.duplicar, bb.blanca, bb.invertir, bb.todas, bb.guardar)),
-      h('p', { class: 'lz-ayuda' }, 'Arrastra las hojas para ordenarlas, o suéltalas sobre otra pila de la mesa para moverlas allí (o en un espacio libre de la mesa para crear una pila nueva). Doble clic: ver en grande.'),
+        h('div', { class: 'lz-banco-herr' }, bb.izq, bb.der, bb.anular, bb.eliminar, bb.sacar, bb.separar, bb.duplicar, bb.blanca, bb.invertir, bb.todas, bb.ver, bb.editar, bb.guardar)),
       hojas);
 
-    const raiz = h('div', { class: 'lz', style: '--tam:150px' }, mesa, ayudaMesa, banco, estado.el);
+    const raiz = h('div', { class: 'lz', style: '--tam:140px' }, mesa, separador, banco);
     c.append(zona, raiz);
+    window.addEventListener('resize', ajustarAlto);
     document.addEventListener('keydown', teclas);
+    document.addEventListener('paste', alPegar);
+    mesa.addEventListener('pointerdown', () => { foco = 'mesa'; });
+    banco.addEventListener('pointerdown', () => { foco = 'banco'; });
+    mesa.addEventListener('click', (e) => { if (e.target === mesa || e.target === superficie) { selPilas.clear(); refrescar(); } });
 
+    /** El lienzo ocupa toda la pantalla disponible bajo la cinta superior. */
+    function ajustarAlto() {
+      if (!raiz.isConnected || raiz.classList.contains('oculto')) return;
+      const arriba = raiz.getBoundingClientRect().top + window.scrollY;
+      raiz.style.height = Math.max(420, window.innerHeight - arriba - 10) + 'px';
+    }
+
+    // Separador entre la mesa y las hojas
+    separador.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      separador.setPointerCapture(e.pointerId);
+      const y0 = e.clientY, alto0 = mesa.offsetHeight, total = raiz.clientHeight;
+      const mover = (ev) => raiz.style.setProperty('--alto-mesa', Math.max(120, Math.min(total - 140, alto0 + ev.clientY - y0)) + 'px');
+      const soltar = () => { separador.removeEventListener('pointermove', mover); separador.removeEventListener('pointerup', soltar); };
+      separador.addEventListener('pointermove', mover);
+      separador.addEventListener('pointerup', soltar);
+    });
+
+    // ---------------- Medidas y posiciones en la mesa ----------------
+    const medida = () => ({ w: +tam.value + 34, h: +tam.value + 58 });
+    const HUECO = 14;
+    function ordenLectura(lista = pilas) {
+      const { h: alto } = medida();
+      return [...lista].sort((a, b) => (Math.abs(a.y - b.y) > alto / 2 ? a.y - b.y : a.x - b.x));
+    }
+    function solapa(x, y, ignorar) {
+      const { w, h: alto } = medida();
+      return pilas.some((p) => !ignorar.has(p.id) && p.x != null && x < p.x + w - 10 && x + w - 10 > p.x && y < p.y + alto - 10 && y + alto - 10 > p.y);
+    }
+    /** Busca el primer hueco libre (por filas) para una pila nueva. */
+    function colocar(p, ignorar = new Set([p.id])) {
+      const { w, h: alto } = medida();
+      const cols = Math.max(1, Math.floor((mesa.clientWidth - HUECO) / (w + HUECO)));
+      for (let k = 0; ; k++) {
+        const x = HUECO + (k % cols) * (w + HUECO), y = HUECO + Math.floor(k / cols) * (alto + HUECO);
+        if (!solapa(x, y, ignorar)) { p.x = x; p.y = y; return; }
+      }
+    }
+    function acomodar(lista) {
+      const { w, h: alto } = medida();
+      const cols = Math.max(1, Math.floor((mesa.clientWidth - HUECO) / (w + HUECO)));
+      lista.forEach((p, k) => { p.x = HUECO + (k % cols) * (w + HUECO); p.y = HUECO + Math.floor(k / cols) * (alto + HUECO); });
+    }
+    if (matchMedia('(max-width: 600px)').matches) { tam.value = 100; raiz.style.setProperty('--tam', '100px'); }
+    let tamAnterior = +tam.value;
+    function cambiarTamano() {
+      const k = (+tam.value + 34) / (tamAnterior + 34);
+      tamAnterior = +tam.value;
+      pilas.forEach((p) => { p.x = Math.round(p.x * k); p.y = Math.round(p.y * k); });
+      raiz.style.setProperty('--tam', tam.value + 'px');
+      pintarMesa();
+    }
 
     // ---------------- Cargar archivos ----------------
+    async function abrirFuente(f) {
+      const id = nuevoId('f');
+      if (esPdf(f)) {
+        const bytes = await leer(f);
+        const doc = await abrirPdfjs(bytes);
+        fuentes.set(id, { tipo: 'pdf', archivo: f, bytes, doc });
+        return { id, n: doc.numPages };
+      }
+      const img = await cargarImagen(f);
+      fuentes.set(id, { tipo: 'imagen', archivo: f, img, ancho: img.naturalWidth, alto: img.naturalHeight });
+      return { id, n: 1 };
+    }
+
     async function agregarArchivos(lista, destino = null) {
       const validos = lista.filter((f) => esPdf(f) || esImagen(f));
       if (validos.length < lista.length) avisar(`Se ignoraron ${lista.length - validos.length} archivo(s): el lienzo admite PDF e imágenes.`);
@@ -103,18 +197,8 @@ const lienzo = {
         estado.mensaje(`Abriendo ${k + 1} de ${validos.length}: ${f.name}…`);
         estado.progreso(k / validos.length);
         try {
-          const id = nuevoId('f');
-          let n = 1;
-          if (esPdf(f)) {
-            const bytes = await leer(f);
-            const doc = await abrirPdfjs(bytes);
-            n = doc.numPages;
-            fuentes.set(id, { tipo: 'pdf', archivo: f, bytes, doc });
-          } else {
-            const img = await cargarImagen(f);
-            fuentes.set(id, { tipo: 'imagen', archivo: f, img, ancho: img.naturalWidth, alto: img.naturalHeight });
-          }
-          nuevas.push({ id: nuevoId('p'), nombre: nombreBase(f.name), paginas: Array.from({ length: n }, (_, i) => ({ id: nuevoId('h'), f: id, i, giro: 0, anulada: false })) });
+          const { id, n } = await abrirFuente(f);
+          nuevas.push({ id: nuevoId('p'), nombre: nombreBase(f.name) || 'imagen pegada', x: null, y: null, paginas: Array.from({ length: n }, (_, i) => ({ id: nuevoId('h'), f: id, i, giro: 0, anulada: false })) });
         } catch (e) {
           console.error(e);
           avisar(/password|encrypt/i.test(e.name + e.message) ? `«${f.name}» está protegido con contraseña. Quítasela primero con la herramienta «Quitar contraseña».` : `No se pudo abrir «${f.name}».`);
@@ -129,8 +213,15 @@ const lienzo = {
       } else if (destino?.tipo === 'hoja') {
         insertarHojasEn(nuevas.flatMap((p) => p.paginas), destino);
       } else {
-        pilas.push(...nuevas);
-        if (!abierta || !pilaPorId(abierta)) abierta = nuevas[0].id;
+        const primera = pilas.length === 0;
+        if (primera) { zona.classList.add('oculto'); raiz.classList.remove('oculto'); } // la mesa necesita su tamaño real para colocar
+        nuevas.forEach((p, k) => {
+          pilas.push(p);
+          if (destino?.tipo === 'mesa') { p.x = Math.max(0, destino.x + k * 24); p.y = Math.max(0, destino.y + k * 24); } else colocar(p);
+        });
+        if (primera || !pilaPorId(abierta)) abierta = nuevas[0].id;
+        selPilas.clear(); selPilas.add(nuevas[0].id);
+        if (primera) raiz.classList.add('oculto');
       }
       pintar();
     }
@@ -139,6 +230,8 @@ const lienzo = {
     const pilaPorId = (id) => pilas.find((p) => p.id === id);
     const pilaAbierta = () => pilaPorId(abierta);
     const copiaHoja = (x) => ({ ...x, id: nuevoId('h') });
+    const pilasSeleccionadas = () => ordenLectura(pilas.filter((p) => selPilas.has(p.id)));
+    const hojasSel = () => (pilaAbierta()?.paginas || []).filter((x) => selHojas.has(x.id));
 
     function guardarHistorial() {
       historial.push(structuredClone({ pilas, abierta }));
@@ -160,15 +253,13 @@ const lienzo = {
     function limpiarVacias() {
       pilas = pilas.filter((p) => p.paginas.length);
       for (const id of [...selPilas]) if (!pilaPorId(id)) selPilas.delete(id);
-      if (!pilaPorId(abierta)) abierta = pilas[0]?.id ?? null;
+      if (!pilaPorId(abierta)) abierta = ordenLectura()[0]?.id ?? null;
     }
 
-    /** Saca de sus pilas las hojas indicadas y las devuelve en orden de pila. */
+    /** Saca de sus pilas las hojas indicadas y las devuelve en orden. */
     function extraerHojas(ids) {
       const sacadas = [];
-      for (const p of pilas) {
-        p.paginas = p.paginas.filter((x) => (ids.has(x.id) ? (sacadas.push(x), false) : true));
-      }
+      for (const p of pilas) p.paginas = p.paginas.filter((x) => (ids.has(x.id) ? (sacadas.push(x), false) : true));
       return sacadas;
     }
 
@@ -180,7 +271,14 @@ const lienzo = {
       pilaAbierta()?.paginas.push(...lista);
     }
 
-    const pilasSeleccionadas = () => pilas.filter((p) => selPilas.has(p.id));
+    /** Crea una pila nueva al lado de otra (o en el primer hueco libre). */
+    function pilaNueva(nombre, paginas, cerca = null) {
+      const p = { id: nuevoId('p'), nombre, x: null, y: null, paginas };
+      pilas.push(p);
+      const { w } = medida();
+      if (cerca && !solapa(cerca.x + w + HUECO, cerca.y, new Set([p.id]))) { p.x = cerca.x + w + HUECO; p.y = cerca.y; } else colocar(p);
+      return p;
+    }
 
     // ---------------- Acciones sobre pilas ----------------
     function unirSeleccion() {
@@ -201,19 +299,22 @@ const lienzo = {
       guardarHistorial();
       selPilas.clear();
       for (const p of sel) {
-        const sueltas = p.paginas.map((x, i) => ({ id: nuevoId('p'), nombre: `${p.nombre} - hoja ${i + 1}`, paginas: [x] }));
-        pilas.splice(pilas.indexOf(p), 1, ...sueltas);
+        pilas.splice(pilas.indexOf(p), 1);
+        const sueltas = p.paginas.map((x, i) => ({ id: nuevoId('p'), nombre: `${p.nombre} - hoja ${i + 1}`, x: null, y: null, paginas: [x] }));
+        // La primera hoja se queda en el sitio de la pila; las demás buscan hueco.
+        sueltas[0].x = p.x; sueltas[0].y = p.y;
+        pilas.push(sueltas[0]);
+        for (const s of sueltas.slice(1)) { pilas.push(s); colocar(s); }
         sueltas.forEach((s) => selPilas.add(s.id));
         if (abierta === p.id) abierta = sueltas[0].id;
       }
       pintar();
     }
 
-    function girarSeleccion(d) {
-      const sel = pilasSeleccionadas();
-      if (!sel.length) { avisar('Selecciona una pila u hojas para girarlas.', 'info'); return; }
+    function girarPilas(d, lista = pilasSeleccionadas()) {
+      if (!lista.length) { avisar('Selecciona una pila para girarla.', 'info'); return; }
       guardarHistorial();
-      sel.forEach((p) => p.paginas.forEach((x) => { x.giro = (x.giro + d + 360) % 360; }));
+      lista.forEach((p) => p.paginas.forEach((x) => { x.giro = (x.giro + d + 360) % 360; }));
       pintar();
     }
 
@@ -221,10 +322,8 @@ const lienzo = {
       const sel = pilasSeleccionadas();
       if (!sel.length) return;
       guardarHistorial();
-      for (const p of sel) {
-        const copia = { id: nuevoId('p'), nombre: `${p.nombre} (copia)`, paginas: p.paginas.map(copiaHoja) };
-        pilas.splice(pilas.indexOf(p) + 1, 0, copia);
-      }
+      selPilas.clear();
+      for (const p of sel) selPilas.add(pilaNueva(`${p.nombre} (copia)`, p.paginas.map(copiaHoja), p).id);
       pintar();
     }
 
@@ -236,17 +335,19 @@ const lienzo = {
       selPilas.clear();
       limpiarVacias();
       pintar();
-      avisar(`Se ${sel.length > 1 ? `quitaron ${sel.length} pilas` : 'quitó la pila'} de la mesa. Puedes deshacerlo con ↶ (Ctrl+Z).`, 'info');
+      avisar(`Se ${sel.length > 1 ? `quitaron ${sel.length} pilas` : 'quitó la pila'} de la mesa. Puedes deshacerlo con Ctrl+Z.`, 'info');
     }
 
     function ordenarPilas() {
       if (pilas.length < 2) return;
       guardarHistorial();
-      pilas.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+      acomodar([...pilas].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true })));
       pintar();
     }
 
-    function renombrar(p, etiqueta) {
+    function renombrar(p) {
+      const etiqueta = superficie.querySelector(`[data-id="${p.id}"] .lz-nombre`);
+      if (!etiqueta) return;
       const campo = h('input', { type: 'text', value: p.nombre, class: 'lz-renombrar', 'aria-label': 'Nombre de la pila' });
       let hecho = false;
       const terminar = (ok) => {
@@ -257,19 +358,18 @@ const lienzo = {
       };
       campo.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') terminar(true); if (e.key === 'Escape') terminar(false); });
       campo.addEventListener('blur', () => terminar(true));
-      campo.addEventListener('click', (e) => e.stopPropagation());
+      campo.addEventListener('pointerdown', (e) => e.stopPropagation());
+      campo.addEventListener('dblclick', (e) => e.stopPropagation());
       etiqueta.replaceWith(campo);
       campo.focus(); campo.select();
     }
 
     // ---------------- Acciones sobre hojas de la pila abierta ----------------
-    const hojasSel = () => (pilaAbierta()?.paginas || []).filter((x) => selHojas.has(x.id));
     function necesitaSel() {
       const s = hojasSel();
       if (!s.length) avisar('Primero selecciona una o varias hojas (clic, Ctrl+clic o Mayús+clic).', 'info');
       return s;
     }
-
     function girarHojas(d) {
       const s = necesitaSel(); if (!s.length) return;
       guardarHistorial();
@@ -294,8 +394,7 @@ const lienzo = {
     function sacarHojas() {
       const p = pilaAbierta(); const s = necesitaSel(); if (!s.length) return;
       guardarHistorial();
-      const nueva = { id: nuevoId('p'), nombre: `${p.nombre} - extracto`, paginas: extraerHojas(new Set(s.map((x) => x.id))) };
-      pilas.splice(pilas.indexOf(p) + 1, 0, nueva);
+      const nueva = pilaNueva(`${p.nombre} - extracto`, extraerHojas(new Set(s.map((x) => x.id))), p);
       selHojas.clear();
       abierta = nueva.id;
       limpiarVacias();
@@ -306,8 +405,7 @@ const lienzo = {
       const k = p.paginas.indexOf(s[0]);
       if (k === 0) { avisar('Elige una hoja que no sea la primera: la pila se parte justo antes de ella.', 'info'); return; }
       guardarHistorial();
-      const nueva = { id: nuevoId('p'), nombre: `${p.nombre} - parte 2`, paginas: p.paginas.splice(k) };
-      pilas.splice(pilas.indexOf(p) + 1, 0, nueva);
+      pilaNueva(`${p.nombre} - parte 2`, p.paginas.splice(k), p);
       selHojas.clear();
       pintar();
     }
@@ -335,6 +433,63 @@ const lienzo = {
       pintar();
     }
 
+    // ---------------- Copiar, cortar y pegar ----------------
+    function copiar(silencio = false) {
+      if (foco === 'banco' && hojasSel().length) {
+        portapapeles = { tipo: 'hojas', hojas: structuredClone(hojasSel()), nombre: pilaAbierta().nombre };
+        if (!silencio) avisar(`${plural(portapapeles.hojas.length, 'hoja copiada', 'hojas copiadas')}. Pégalas con Ctrl+V.`, 'info');
+        return true;
+      }
+      const sel = pilasSeleccionadas();
+      if (!sel.length) return false;
+      portapapeles = { tipo: 'pilas', pilas: structuredClone(sel) };
+      if (!silencio) avisar(`${plural(sel.length, 'pila copiada', 'pilas copiadas')}. Pégalas con Ctrl+V.`, 'info');
+      return true;
+    }
+    function cortar() {
+      const tipo = foco === 'banco' && hojasSel().length ? 'hojas' : 'pilas';
+      if (!copiar(true)) return;
+      if (tipo === 'hojas') eliminarHojas(); else {
+        guardarHistorial();
+        pilas = pilas.filter((p) => !selPilas.has(p.id));
+        selPilas.clear();
+        limpiarVacias();
+        pintar();
+      }
+      avisar('Cortado. Pégalo donde quieras con Ctrl+V.', 'info');
+    }
+    function pegar() {
+      if (!portapapeles) return;
+      guardarHistorial();
+      if (portapapeles.tipo === 'hojas') {
+        const nuevas = portapapeles.hojas.map(copiaHoja);
+        const p = pilaAbierta();
+        if (foco === 'banco' && p) {
+          const s = hojasSel();
+          p.paginas.splice(s.length ? p.paginas.indexOf(s[s.length - 1]) + 1 : p.paginas.length, 0, ...nuevas);
+        } else {
+          const nueva = pilaNueva(`${portapapeles.nombre} - copia`, nuevas);
+          selPilas.clear(); selPilas.add(nueva.id);
+          abierta = nueva.id;
+        }
+        selHojas.clear(); nuevas.forEach((x) => selHojas.add(x.id));
+      } else {
+        selPilas.clear();
+        for (const orig of portapapeles.pilas) {
+          const nueva = pilaNueva(orig.nombre, orig.paginas.map(copiaHoja));
+          if (!solapa(orig.x + 24, orig.y + 24, new Set([nueva.id]))) { nueva.x = orig.x + 24; nueva.y = orig.y + 24; }
+          selPilas.add(nueva.id);
+        }
+      }
+      pintar();
+    }
+    function alPegar(e) {
+      if (!activo() || e.target.closest?.('input, textarea, [contenteditable=true]')) return;
+      const archivos = [...(e.clipboardData?.files || [])];
+      if (archivos.length) { e.preventDefault(); agregarArchivos(archivos); return; }
+      if (portapapeles) { e.preventDefault(); pegar(); }
+    }
+
     // ---------------- Miniaturas (se dibujan solo cuando se ven) ----------------
     const miniaturas = new Map();   // "fuente:índice" → URL de la imagen
     const pendientes = new Map();
@@ -349,9 +504,7 @@ const lienzo = {
     }, { rootMargin: '400px' });
 
     function pedirMiniatura(clave) {
-      if (!pendientes.has(clave)) {
-        pendientes.set(clave, new Promise((ok, mal) => { cola.push({ clave, ok, mal }); siguiente(); }));
-      }
+      if (!pendientes.has(clave)) pendientes.set(clave, new Promise((ok, mal) => { cola.push({ clave, ok, mal }); siguiente(); }));
       return pendientes.get(clave);
     }
     async function siguiente() {
@@ -359,22 +512,24 @@ const lienzo = {
       trabajando++;
       const { clave, ok, mal } = cola.shift();
       try {
-        const url = await dibujarMiniatura(clave);
+        const [fid, i] = clave.split(':');
+        const url = URL.createObjectURL(await canvasABlob(await dibujarHoja(fid, +i, 320), 'image/jpeg', 0.85));
         miniaturas.set(clave, url);
         ok(url);
       } catch (e) { console.warn('Sin miniatura', clave, e); mal(e); }
       trabajando--;
       siguiente();
     }
-    async function dibujarMiniatura(clave, lado = 320) {
-      const [fid, idx] = clave.split(':');
+    /** Dibuja una hoja con su lado mayor de «lado» píxeles (y el giro extra indicado). */
+    async function dibujarHoja(fid, idx, lado, giro = 0) {
       const f = fuentes.get(fid);
-      let canvas;
       if (f.tipo === 'pdf') {
-        const pag = await f.doc.getPage(+idx + 1);
+        const pag = await f.doc.getPage(idx + 1);
         const v = pag.getViewport({ scale: 1, rotation: pag.rotate });
-        canvas = await renderPagina(f.doc, +idx + 1, lado / Math.max(v.width, v.height));
-      } else if (f.tipo === 'imagen') {
+        return renderPagina(f.doc, idx + 1, lado / Math.max(v.width, v.height), giro);
+      }
+      let canvas;
+      if (f.tipo === 'imagen') {
         const k = Math.min(1, lado / Math.max(f.ancho, f.alto));
         canvas = imagenACanvas(f.img, f.ancho * k, f.alto * k, '#fff');
       } else {
@@ -382,25 +537,35 @@ const lienzo = {
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
-      return URL.createObjectURL(await canvasABlob(canvas, 'image/jpeg', 0.85));
+      if (!giro) return canvas;
+      const r = h('canvas', giro % 180 ? { width: canvas.height, height: canvas.width } : { width: canvas.width, height: canvas.height });
+      const ctx = r.getContext('2d');
+      ctx.translate(r.width / 2, r.height / 2);
+      ctx.rotate(giro * Math.PI / 180);
+      ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+      return r;
     }
 
-    function imagenHoja(x, clase = '') {
+    function imagenHoja(x) {
       const clave = `${x.f}:${x.i}`;
-      const img = h('img', { class: 'lz-img ' + clase, alt: '', draggable: 'false', style: x.giro ? `transform: rotate(${x.giro}deg)` : null });
+      const img = h('img', { class: 'lz-img', alt: '', draggable: 'false', style: x.giro ? `transform: rotate(${x.giro}deg)` : null });
       img._clave = clave;
       if (miniaturas.has(clave)) { img.src = miniaturas.get(clave); img.classList.add('lista'); } else observador.observe(img);
       return img;
     }
 
     // ---------------- Dibujar ----------------
+    const activo = () => raiz.isConnected && !raiz.classList.contains('oculto') && !document.querySelector('.lz-visor');
+
     function pintar() {
       const hay = pilas.length > 0;
+      const estaba = !raiz.classList.contains('oculto');
       zona.classList.toggle('oculto', hay);
       raiz.classList.toggle('oculto', !hay);
       if (hay) raiz.dataset.sinGuardar = 'si'; else delete raiz.dataset.sinGuardar;
-      // La barra principal va en la cinta superior, para dejar la mesa libre.
+      // La barra principal va en la cinta superior, para dejar la pantalla libre.
       if (hay && !barra.isConnected) alCinta(barra); else if (!hay && barra.isConnected) alCinta();
+      if (hay && !estaba) ajustarAlto();
       pintarMesa();
       pintarBanco();
       actualizarBotones();
@@ -408,13 +573,9 @@ const lienzo = {
 
     /** Solo cambió la selección: se actualizan las marcas sin volver a dibujar (así funciona el doble clic). */
     function refrescar() {
-      for (const el of mesa.children) {
-        const sel = selPilas.has(el._id);
-        el.classList.toggle('sel', sel);
+      for (const el of superficie.children) {
+        el.classList.toggle('sel', selPilas.has(el._id));
         el.classList.toggle('abierta', el._id === abierta);
-        const chk = el.querySelector('.lz-check');
-        chk.textContent = sel ? '✓' : '';
-        chk.setAttribute('aria-pressed', String(sel));
       }
       for (const el of hojas.children) el.classList.toggle('sel', selHojas.has(el._id));
       tituloDelBanco();
@@ -427,45 +588,51 @@ const lienzo = {
       btn.rehacer.disabled = !rehacerPila.length;
       btn.unir.disabled = nSel < 2;
       btn.deshojar.disabled = !pilasSeleccionadas().some((p) => p.paginas.length > 1);
-      btn.izq.disabled = btn.der.disabled = !nSel;
-      btn.duplicar.disabled = btn.eliminar.disabled = btn.guardar.disabled = !nSel;
-      btn.guardar.textContent = nSel > 1 ? `💾 Guardar ${nSel} pilas` : '💾 Guardar selección';
+      btn.izq.disabled = btn.der.disabled = btn.duplicar.disabled = btn.eliminar.disabled = btn.guardar.disabled = !nSel;
+      btn.ver.disabled = btn.editar.disabled = !nSel && !abierta;
+      btn.guardar.textContent = nSel > 1 ? `💾 Guardar ${nSel}` : '💾 Guardar selección';
       const nh = hojasSel().length;
       for (const k of ['izq', 'der', 'anular', 'eliminar', 'sacar', 'separar', 'duplicar']) bb[k].disabled = !nh;
     }
 
     function pintarMesa() {
-      mesa.replaceChildren(...pilas.map((p) => {
-        const sel = selPilas.has(p.id);
-        const nombre = h('span', { class: 'lz-nombre', title: p.nombre + ' · doble clic para renombrar' }, p.nombre);
-        nombre.addEventListener('dblclick', (e) => { e.stopPropagation(); renombrar(p, nombre); });
+      const { w, h: alto } = medida();
+      let maxX = 0, maxY = 0;
+      superficie.replaceChildren(...pilas.map((p, z) => {
+        if (p.x == null) colocar(p);
+        maxX = Math.max(maxX, p.x + w); maxY = Math.max(maxY, p.y + alto);
         const capas = Math.min(p.paginas.length, 4);
+        const nombre = h('span', { class: 'lz-nombre', title: `${p.nombre} · doble clic para renombrar (F2)` }, p.nombre);
+        nombre.addEventListener('dblclick', (e) => { e.stopPropagation(); renombrar(p); });
+        const accion = (texto, titulo, fn) => h('button', { type: 'button', class: 'mini-btn', title: titulo, onpointerdown: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); fn(); } }, texto);
         const pila = h('div', {
-          class: `lz-pila${sel ? ' sel' : ''}${abierta === p.id ? ' abierta' : ''}`, draggable: 'true', 'data-capas': capas, tabindex: 0,
-          'aria-label': `${p.nombre}, ${p.paginas.length} hoja${p.paginas.length === 1 ? '' : 's'}`,
+          class: `lz-pila${selPilas.has(p.id) ? ' sel' : ''}${abierta === p.id ? ' abierta' : ''}`, 'data-capas': capas, 'data-id': p.id, tabindex: 0,
+          style: `left:${p.x}px;top:${p.y}px;z-index:${z + 1}`, 'aria-label': `${p.nombre}, ${plural(p.paginas.length, 'hoja', 'hojas')}`,
         },
-        h('button', { type: 'button', class: 'lz-check', title: sel ? 'Quitar de la selección' : 'Añadir a la selección', 'aria-pressed': String(sel), onclick: (e) => { e.stopPropagation(); alternar(selPilas, p.id); ultimaPila = p.id; refrescar(); } }, sel ? '✓' : ''),
         h('div', { class: 'lz-marco' }, imagenHoja(p.paginas[0]),
           p.paginas[0].anulada ? h('span', { class: 'lz-sello' }, 'ANULADA') : null,
-          h('span', { class: 'lz-cuenta' }, p.paginas.length === 1 ? '1 hoja' : `${p.paginas.length} hojas`)),
+          h('span', { class: 'lz-cuenta' }, plural(p.paginas.length, 'hoja', 'hojas'))),
         nombre,
         h('div', { class: 'lz-acciones' },
-          h('button', { type: 'button', class: 'mini-btn', title: 'Girar toda la pila', onclick: (e) => { e.stopPropagation(); guardarHistorial(); p.paginas.forEach((x) => { x.giro = (x.giro + 90) % 360; }); pintar(); } }, '↻'),
-          p.paginas.length > 1 ? h('button', { type: 'button', class: 'mini-btn', title: 'Deshojar esta pila', onclick: (e) => { e.stopPropagation(); selPilas.clear(); selPilas.add(p.id); deshojarSeleccion(); } }, '🍃') : null,
-          h('button', { type: 'button', class: 'mini-btn', title: 'Guardar como PDF', onclick: (e) => { e.stopPropagation(); guardar([p.id]); } }, '💾'),
-          h('button', { type: 'button', class: 'mini-btn', title: 'Quitar de la mesa', onclick: (e) => { e.stopPropagation(); selPilas.clear(); selPilas.add(p.id); eliminarPilas(); } }, '✕')));
+          accion('↻', 'Girar toda la pila', () => girarPilas(90, [p])),
+          accion('✏️', 'Editar este archivo', () => editarPila(p)),
+          accion('💾', 'Guardar como PDF', () => guardar([p.id])),
+          accion('✕', 'Quitar de la mesa', () => { selPilas.clear(); selPilas.add(p.id); eliminarPilas(); })));
         pila._id = p.id;
-        pila.addEventListener('click', (e) => clicPila(e, p));
-        pila.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clicPila(e, p); } });
+        pila.addEventListener('pointerdown', (e) => empezarArrastrePila(e, p));
+        pila.addEventListener('dblclick', () => verArchivo(p, 0));
         return pila;
       }));
+      superficie.style.width = maxX + 60 + 'px';
+      superficie.style.height = maxY + 60 + 'px';
     }
 
     function clicPila(e, p) {
       if (e.shiftKey && ultimaPila && pilaPorId(ultimaPila)) {
-        const [a, z] = [pilas.indexOf(pilaPorId(ultimaPila)), pilas.indexOf(p)].sort((m, n) => m - n);
+        const orden = ordenLectura();
+        const [a, z] = [orden.indexOf(pilaPorId(ultimaPila)), orden.indexOf(p)].sort((m, n) => m - n);
         if (!e.ctrlKey && !e.metaKey) selPilas.clear();
-        pilas.slice(a, z + 1).forEach((x) => selPilas.add(x.id));
+        orden.slice(a, z + 1).forEach((x) => selPilas.add(x.id));
       } else if (e.ctrlKey || e.metaKey) {
         alternar(selPilas, p.id);
         ultimaPila = p.id;
@@ -479,23 +646,22 @@ const lienzo = {
 
     function pintarBanco() {
       const p = pilaAbierta();
-      banco.classList.toggle('oculto', !p);
-      if (!p) return;
+      banco.classList.toggle('vacio', !p);
+      if (!p) { tituloBanco.textContent = 'Haz clic en un archivo de la mesa para ver sus hojas aquí'; hojas.replaceChildren(); return; }
       for (const id of [...selHojas]) if (!p.paginas.some((x) => x.id === id)) selHojas.delete(id);
       tituloDelBanco();
       hojas.replaceChildren(...p.paginas.map((x, k) => {
-        const sel = selHojas.has(x.id);
-        const el = h('div', { class: `lz-hoja${sel ? ' sel' : ''}${x.anulada ? ' anulada' : ''}`, draggable: 'true', tabindex: 0, 'aria-label': `Hoja ${k + 1}` },
+        const accion = (texto, titulo, fn) => h('button', { type: 'button', class: 'mini-btn', title: titulo, ondblclick: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); guardarHistorial(); fn(); pintar(); } }, texto);
+        const el = h('div', { class: `lz-hoja${selHojas.has(x.id) ? ' sel' : ''}${x.anulada ? ' anulada' : ''}`, draggable: 'true', tabindex: 0, 'aria-label': `Hoja ${k + 1}` },
           h('div', { class: 'lz-marco' }, imagenHoja(x), x.anulada ? h('span', { class: 'lz-sello' }, 'ANULADA') : null),
           h('span', { class: 'lz-num' }, String(k + 1)),
           h('div', { class: 'lz-acciones' },
-            h('button', { type: 'button', class: 'mini-btn', title: 'Girar', onclick: (e) => { e.stopPropagation(); guardarHistorial(); x.giro = (x.giro + 90) % 360; pintar(); } }, '↻'),
-            h('button', { type: 'button', class: 'mini-btn', title: x.anulada ? 'Quitar anulación' : 'Anular', onclick: (e) => { e.stopPropagation(); guardarHistorial(); x.anulada = !x.anulada; pintar(); } }, '🚫'),
-            h('button', { type: 'button', class: 'mini-btn', title: 'Eliminar hoja', onclick: (e) => { e.stopPropagation(); guardarHistorial(); extraerHojas(new Set([x.id])); limpiarVacias(); pintar(); } }, '✕')));
+            accion('↻', 'Girar', () => { x.giro = (x.giro + 90) % 360; }),
+            accion('🚫', x.anulada ? 'Quitar anulación' : 'Anular', () => { x.anulada = !x.anulada; }),
+            accion('✕', 'Eliminar hoja', () => { extraerHojas(new Set([x.id])); limpiarVacias(); })));
         el._id = x.id;
         el.addEventListener('click', (e) => clicHoja(e, p, x));
-        el.addEventListener('dblclick', () => verGrande(p, k));
-        el.addEventListener('keydown', (e) => { if (e.key === 'Enter') verGrande(p, k); else if (e.key === ' ') { e.preventDefault(); clicHoja(e, p, x); } });
+        el.addEventListener('dblclick', () => verArchivo(p, k));
         return el;
       }));
     }
@@ -504,10 +670,11 @@ const lienzo = {
       const p = pilaAbierta();
       if (!p) return;
       const nSel = hojasSel().length;
-      tituloBanco.replaceChildren('📂 ', h('span', { class: 'lz-titulo-pila' }, p.nombre), h('small', {}, ` · ${p.paginas.length} hoja${p.paginas.length === 1 ? '' : 's'}${nSel ? ` · ${nSel} seleccionada${nSel === 1 ? '' : 's'}` : ''}`));
+      tituloBanco.replaceChildren('📂 ', h('span', { class: 'lz-titulo-pila' }, p.nombre), h('small', {}, ` · ${plural(p.paginas.length, 'hoja', 'hojas')}${nSel ? ` · ${nSel} seleccionada${nSel === 1 ? '' : 's'}` : ''}`));
     }
 
     function clicHoja(e, p, x) {
+      foco = 'banco';
       if (e.shiftKey && ultimaHoja && p.paginas.some((y) => y.id === ultimaHoja)) {
         const [a, z] = [p.paginas.findIndex((y) => y.id === ultimaHoja), p.paginas.indexOf(x)].sort((m, n) => m - n);
         if (!e.ctrlKey && !e.metaKey) selHojas.clear();
@@ -516,40 +683,97 @@ const lienzo = {
         alternar(selHojas, x.id);
         ultimaHoja = x.id;
       } else {
-        const solo = selHojas.size === 1 && selHojas.has(x.id);
         selHojas.clear();
-        if (!solo) selHojas.add(x.id);
+        selHojas.add(x.id);
         ultimaHoja = x.id;
       }
-      selPilas.clear(); selPilas.add(p.id);
       refrescar();
     }
 
     function alternar(set, id) { if (set.has(id)) set.delete(id); else set.add(id); }
 
-    // ---------------- Arrastrar y soltar ----------------
-    let arrastre = null; // { tipo: 'pilas'|'hojas', ids: Set }
-    const conArchivos = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    // ---------------- Mover pilas libremente por la mesa ----------------
     const limpiarMarcas = () => raiz.querySelectorAll('.antes, .despues, .unir, .destino').forEach((el) => el.classList.remove('antes', 'despues', 'unir', 'destino'));
 
+    function empezarArrastrePila(e, p) {
+      if (e.button !== 0 || e.target.closest('button, input')) return;
+      e.preventDefault();
+      mesa.focus({ preventScroll: true });
+      foco = 'mesa';
+      const x0 = e.clientX, y0 = e.clientY, sx0 = mesa.scrollLeft, sy0 = mesa.scrollTop;
+      let grupo = null, destino = null;
+      const mover = (ev) => {
+        if (!grupo) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+          if (!selPilas.has(p.id)) { selPilas.clear(); selPilas.add(p.id); if (abierta !== p.id) { abierta = p.id; selHojas.clear(); pintarBanco(); } refrescar(); }
+          grupo = [...superficie.children].filter((x) => selPilas.has(x._id)).map((x) => ({ el: x, p: pilaPorId(x._id), x: pilaPorId(x._id).x, y: pilaPorId(x._id).y }));
+          grupo.forEach((g) => g.el.classList.add('moviendo'));
+        }
+        // Desplaza la mesa si se llega al borde
+        const r = mesa.getBoundingClientRect();
+        if (ev.clientY > r.bottom - 30) mesa.scrollTop += 14; else if (ev.clientY < r.top + 30) mesa.scrollTop -= 14;
+        if (ev.clientX > r.right - 30) mesa.scrollLeft += 14; else if (ev.clientX < r.left + 30) mesa.scrollLeft -= 14;
+        const dx = ev.clientX - x0 + mesa.scrollLeft - sx0, dy = ev.clientY - y0 + mesa.scrollTop - sy0;
+        grupo.forEach((g) => { g.el.style.left = Math.max(0, g.x + dx) + 'px'; g.el.style.top = Math.max(0, g.y + dy) + 'px'; });
+        limpiarMarcas();
+        destino = null;
+        const bajo = document.elementFromPoint(ev.clientX, ev.clientY);
+        const otra = bajo?.closest('.lz-pila');
+        const hoja = bajo?.closest('.lz-hoja');
+        if (otra && !selPilas.has(otra._id)) { destino = { tipo: 'pila', id: otra._id }; otra.classList.add('unir'); }
+        else if (hoja && !selPilas.has(abierta)) {
+          const rh = hoja.getBoundingClientRect();
+          destino = { tipo: 'hoja', id: hoja._id, despues: ev.clientX > rh.left + rh.width / 2 };
+          hoja.classList.add(destino.despues ? 'despues' : 'antes');
+        } else if (bajo?.closest('.lz-banco') && !selPilas.has(abierta) && pilaAbierta()) { destino = { tipo: 'banco' }; hojas.classList.add('destino'); }
+      };
+      const soltar = (ev) => {
+        window.removeEventListener('pointermove', mover);
+        window.removeEventListener('pointerup', soltar);
+        window.removeEventListener('pointercancel', soltar);
+        limpiarMarcas();
+        if (!grupo) { clicPila(ev, p); return; }
+        guardarHistorial();
+        const movidas = ordenLectura(grupo.map((g) => g.p));
+        if (destino?.tipo === 'pila') {
+          const d = pilaPorId(destino.id);
+          movidas.forEach((m) => d.paginas.push(...m.paginas));
+          pilas = pilas.filter((m) => !movidas.includes(m));
+          selPilas.clear(); selPilas.add(d.id);
+          abierta = d.id;
+          avisar(`Se ${movidas.length > 1 ? 'unieron las pilas' : `unió «${movidas[0].nombre}»`} a «${d.nombre}». Puedes deshacerlo con Ctrl+Z.`, 'info');
+        } else if (destino) {
+          pilas = pilas.filter((m) => !movidas.includes(m));
+          const nuevas = movidas.flatMap((m) => m.paginas);
+          if (destino.tipo === 'hoja') insertarHojasEn(nuevas, destino); else pilaAbierta()?.paginas.push(...nuevas);
+          selPilas.clear(); if (abierta) selPilas.add(abierta);
+        } else {
+          grupo.forEach((g) => { g.p.x = parseFloat(g.el.style.left); g.p.y = parseFloat(g.el.style.top); });
+          // Las pilas movidas quedan encima de las demás
+          pilas = pilas.filter((m) => !movidas.includes(m)).concat(movidas);
+        }
+        pintar();
+      };
+      window.addEventListener('pointermove', mover);
+      window.addEventListener('pointerup', soltar);
+      window.addEventListener('pointercancel', soltar);
+    }
+
+    // ---------------- Arrastrar hojas (y archivos desde el equipo) ----------------
+    let arrastre = null; // { ids: Set } de hojas
+    const conArchivos = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+
     raiz.addEventListener('dragstart', (e) => {
-      const pila = e.target.closest?.('.lz-pila');
       const hoja = e.target.closest?.('.lz-hoja');
-      if (pila) {
-        if (!selPilas.has(pila._id)) { selPilas.clear(); selPilas.add(pila._id); }
-        arrastre = { tipo: 'pilas', ids: new Set(selPilas) };
-        refrescar();
-        mesa.querySelectorAll('.lz-pila').forEach((el) => { if (arrastre.ids.has(el._id)) el.classList.add('arrastrando'); });
-      } else if (hoja) {
-        if (!selHojas.has(hoja._id)) { selHojas.clear(); selHojas.add(hoja._id); }
-        arrastre = { tipo: 'hojas', ids: new Set(selHojas) };
-        refrescar();
-        hojas.querySelectorAll('.lz-hoja').forEach((el) => { if (arrastre.ids.has(el._id)) el.classList.add('arrastrando'); });
-      } else return;
+      if (!hoja) return;
+      foco = 'banco';
+      if (!selHojas.has(hoja._id)) { selHojas.clear(); selHojas.add(hoja._id); refrescar(); }
+      arrastre = { ids: new Set(selHojas) };
+      hojas.querySelectorAll('.lz-hoja').forEach((el) => { if (arrastre.ids.has(el._id)) el.classList.add('arrastrando'); });
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', '');
       if (arrastre.ids.size > 1) {
-        const etiqueta = h('div', { class: 'lz-fantasma' }, `${arrastre.ids.size} ${arrastre.tipo === 'pilas' ? 'pilas' : 'hojas'}`);
+        const etiqueta = h('div', { class: 'lz-fantasma' }, plural(arrastre.ids.size, 'hoja', 'hojas'));
         document.body.append(etiqueta);
         e.dataTransfer.setDragImage(etiqueta, 20, 20);
         setTimeout(() => etiqueta.remove(), 0);
@@ -561,26 +785,25 @@ const lienzo = {
       raiz.querySelectorAll('.arrastrando').forEach((el) => el.classList.remove('arrastrando'));
     });
 
-    /** Decide qué pasaría si se suelta en este punto. */
+    /** Punto de la mesa (en coordenadas de la superficie) bajo el ratón. */
+    function puntoMesa(e) {
+      const r = superficie.getBoundingClientRect();
+      const { w, h: alto } = medida();
+      return { x: Math.max(0, e.clientX - r.left - w / 2), y: Math.max(0, e.clientY - r.top - alto / 3) };
+    }
+
     function destinoDe(e) {
+      if (!arrastre && !conArchivos(e)) return null;
       const pila = e.target.closest?.('.lz-pila');
       const hoja = e.target.closest?.('.lz-hoja');
-      const archivos = !arrastre && conArchivos(e);
-      if (!arrastre && !archivos) return null;
-      if (pila) {
-        if (arrastre?.tipo === 'pilas' && arrastre.ids.has(pila._id)) return null;
-        const r = pila.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width;
-        if (arrastre?.tipo === 'pilas' && (x < 0.22 || x > 0.78)) return { tipo: 'orden', id: pila._id, despues: x > 0.5, el: pila };
-        return { tipo: 'pila', id: pila._id, el: pila };
-      }
+      if (pila) return { tipo: 'pila', id: pila._id, el: pila };
       if (hoja) {
-        if (arrastre?.tipo === 'hojas' && arrastre.ids.has(hoja._id)) return null;
+        if (arrastre?.ids.has(hoja._id)) return null;
         const r = hoja.getBoundingClientRect();
         return { tipo: 'hoja', id: hoja._id, despues: e.clientX > r.left + r.width / 2, el: hoja };
       }
-      if (e.target.closest?.('.lz-mesa')) return { tipo: 'mesa', el: mesa };
-      if (e.target.closest?.('.lz-banco')) return { tipo: 'banco', el: hojas };
+      if (e.target.closest?.('.lz-mesa')) return { tipo: 'mesa', el: mesa, ...puntoMesa(e) };
+      if (e.target.closest?.('.lz-banco') && pilaAbierta()) return { tipo: 'banco', el: hojas };
       return null;
     }
 
@@ -590,7 +813,7 @@ const lienzo = {
       if (!d) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = arrastre ? 'move' : 'copy';
-      d.el.classList.add(d.tipo === 'orden' || d.tipo === 'hoja' ? (d.despues ? 'despues' : 'antes') : d.tipo === 'pila' ? 'unir' : 'destino');
+      d.el.classList.add(d.tipo === 'hoja' ? (d.despues ? 'despues' : 'antes') : d.tipo === 'pila' ? 'unir' : 'destino');
     });
     raiz.addEventListener('dragleave', (e) => { if (!raiz.contains(e.relatedTarget)) limpiarMarcas(); });
     raiz.addEventListener('drop', (e) => {
@@ -600,113 +823,164 @@ const lienzo = {
       e.preventDefault();
       e.stopPropagation();
       if (!arrastre) {
-        const destino = d.tipo === 'pila' ? d : d.tipo === 'hoja' ? d : d.tipo === 'banco' ? { tipo: 'pila', id: abierta } : null;
-        agregarArchivos([...e.dataTransfer.files], destino);
+        agregarArchivos([...e.dataTransfer.files], d.tipo === 'banco' ? { tipo: 'pila', id: abierta } : d);
         return;
       }
-      const { tipo, ids } = arrastre;
+      const { ids } = arrastre;
       arrastre = null;
       guardarHistorial();
-      if (tipo === 'pilas') soltarPilas(ids, d); else soltarHojas(ids, d);
-      limpiarVacias();
-      pintar();
-    });
-
-    function soltarPilas(ids, d) {
-      const movidas = pilas.filter((p) => ids.has(p.id));
-      if (d.tipo === 'pila') {
-        // Unir: las pilas arrastradas se ponen debajo de la pila destino.
-        const destino = pilaPorId(d.id);
-        movidas.forEach((p) => destino.paginas.push(...p.paginas));
-        pilas = pilas.filter((p) => !ids.has(p.id));
-        selPilas.clear(); selPilas.add(destino.id);
-        abierta = destino.id;
-        avisar(`Se ${movidas.length > 1 ? 'unieron las pilas' : `unió «${movidas[0].nombre}»`} a «${destino.nombre}». Puedes deshacerlo con ↶.`, 'info');
-      } else if (d.tipo === 'orden' || d.tipo === 'mesa') {
-        pilas = pilas.filter((p) => !ids.has(p.id));
-        const k = d.tipo === 'mesa' ? pilas.length : pilas.findIndex((p) => p.id === d.id) + (d.despues ? 1 : 0);
-        pilas.splice(k, 0, ...movidas);
-      } else if (d.tipo === 'hoja' || d.tipo === 'banco') {
-        // Pila soltada dentro de la pila abierta: sus hojas se insertan en ese punto.
-        const abiertaAntes = abierta;
-        if (ids.has(abiertaAntes)) return;
-        pilas = pilas.filter((p) => !ids.has(p.id));
-        const nuevas = movidas.flatMap((p) => p.paginas);
-        if (d.tipo === 'hoja') insertarHojasEn(nuevas, d); else pilaAbierta()?.paginas.push(...nuevas);
-      }
-    }
-
-    function soltarHojas(ids, d) {
+      const origen = pilaAbierta();
       const sacadas = extraerHojas(ids);
       if (d.tipo === 'hoja') insertarHojasEn(sacadas, d);
       else if (d.tipo === 'banco') pilaAbierta()?.paginas.push(...sacadas);
-      else if (d.tipo === 'pila' || d.tipo === 'orden') {
+      else if (d.tipo === 'pila') {
         pilaPorId(d.id).paginas.push(...sacadas);
         selHojas.clear();
         avisar(`${sacadas.length === 1 ? 'La hoja pasó' : `${sacadas.length} hojas pasaron`} a «${pilaPorId(d.id).nombre}».`, 'info');
       } else if (d.tipo === 'mesa') {
-        const origen = pilaAbierta();
-        const nueva = { id: nuevoId('p'), nombre: `${origen?.nombre || 'Hojas'} - extracto`, paginas: sacadas };
-        pilas.push(nueva);
+        const nueva = pilaNueva(`${origen?.nombre || 'Hojas'} - extracto`, sacadas);
+        nueva.x = d.x; nueva.y = d.y;
         selHojas.clear();
+        selPilas.clear(); selPilas.add(nueva.id);
         abierta = nueva.id;
       }
+      limpiarVacias();
+      pintar();
+    });
+
+    // ---------------- Vista previa grande (doble clic) ----------------
+    function verArchivo(p, inicio = 0) {
+      if (!p) return;
+      let zoom = 1;
+      const marco = h('div', { class: 'lz-visor-paginas' });
+      const info = h('span', { class: 'lz-visor-info' });
+      const urls = [];
+      const cerrar = () => { visor.remove(); obs.disconnect(); document.removeEventListener('keydown', teclasVisor, true); urls.forEach((u) => URL.revokeObjectURL(u)); };
+      const zoomTxt = h('span', { class: 'lz-visor-zoom' }, '100%');
+      const ponerZoom = (z) => { zoom = Math.max(0.4, Math.min(3, z)); marco.style.setProperty('--zoom', zoom); zoomTxt.textContent = Math.round(zoom * 100) + '%'; };
+      const vb = (t, titulo, fn) => h('button', { type: 'button', class: 'lz-btn', title: titulo, onclick: fn }, t);
+      const visor = h('div', { class: 'lz-visor', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Vista previa de ${p.nombre}` },
+        h('div', { class: 'lz-visor-barra' },
+          h('strong', { class: 'lz-visor-titulo', title: p.nombre }, p.nombre), info,
+          h('span', { class: 'lz-hueco' }),
+          vb('−', 'Alejar (−)', () => ponerZoom(zoom - 0.2)), zoomTxt, vb('+', 'Acercar (+)', () => ponerZoom(zoom + 0.2)), vb('Ajustar', 'Ajustar al ancho', () => ponerZoom(1)),
+          vb('✏️ Editar', 'Editar este archivo', () => { cerrar(); editarPila(p); }),
+          h('button', { type: 'button', class: 'lz-btn primario', title: 'Cerrar (Esc)', onclick: cerrar }, '✕ Cerrar')),
+        marco);
+      const obs = new IntersectionObserver((entradas) => {
+        for (const e of entradas) {
+          const fig = e.target;
+          if (!e.isIntersecting) continue;
+          if (fig._hecho) continue;
+          fig._hecho = true;
+          const x = fig._hoja;
+          const lado = Math.min(2600, Math.round(Math.max(900, marco.clientWidth * 1.2) * Math.min(2, window.devicePixelRatio || 1)));
+          dibujarHoja(x.f, x.i, lado, x.giro).then((cv) => canvasABlob(cv, 'image/jpeg', 0.9)).then((blob) => {
+            const url = URL.createObjectURL(blob); urls.push(url);
+            fig.querySelector('.lz-visor-hoja').replaceChildren(h('img', { src: url, alt: `Hoja ${fig._n}` }), x.anulada ? h('span', { class: 'lz-sello grande' }, 'ANULADA') : '');
+          }).catch(() => { fig.querySelector('.lz-visor-hoja').textContent = 'No se pudo mostrar esta hoja.'; });
+        }
+      }, { root: marco, rootMargin: '600px 0px' });
+      p.paginas.forEach((x, k) => {
+        const fig = h('figure', { class: 'lz-visor-fig' }, h('div', { class: 'lz-visor-hoja' }, h('div', { class: 'cargando' })), h('figcaption', {}, `Hoja ${k + 1} de ${p.paginas.length}`));
+        fig._hoja = x; fig._n = k + 1;
+        marco.append(fig);
+      });
+      function teclasVisor(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(); }
+        else if (e.key === '+' || e.key === '=') { e.stopPropagation(); ponerZoom(zoom + 0.2); }
+        else if (e.key === '-') { e.stopPropagation(); ponerZoom(zoom - 0.2); }
+      }
+      // Indica qué hoja se está viendo según el desplazamiento
+      marco.addEventListener('scroll', () => {
+        const arriba = marco.getBoundingClientRect().top + marco.clientHeight / 3;
+        const fig = [...marco.children].find((f) => f.getBoundingClientRect().bottom > arriba);
+        if (fig) info.textContent = `· hoja ${fig._n} de ${p.paginas.length}`;
+      }, { passive: true });
+      document.addEventListener('keydown', teclasVisor, true);
+      document.body.append(visor);
+      ponerZoom(1);
+      info.textContent = `· hoja ${inicio + 1} de ${p.paginas.length}`;
+      marco.children[inicio]?.scrollIntoView({ block: 'start' });
+      [...marco.children].forEach((fig) => obs.observe(fig));
+      marco.tabIndex = 0;
+      marco.focus({ preventScroll: true });
     }
 
-    // ---------------- Vista grande ----------------
-    async function verGrande(p, k) {
-      let indice = k;
-      const lienzoGrande = h('div', { class: 'lz-grande-hoja' });
-      const pie = h('div', { class: 'lz-grande-pie' });
-      const cerrar = () => { capa.remove(); document.removeEventListener('keydown', teclasGrande, true); };
-      const mover = (d) => { indice = Math.max(0, Math.min(p.paginas.length - 1, indice + d)); mostrar(); };
-      const capa = h('div', { class: 'lz-grande', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Vista grande', onclick: (e) => { if (e.target === capa) cerrar(); } },
-        h('button', { type: 'button', class: 'lz-grande-cerrar', title: 'Cerrar (Esc)', onclick: cerrar }, '✕'),
-        h('button', { type: 'button', class: 'lz-grande-flecha izq', title: 'Anterior (←)', onclick: () => mover(-1) }, '‹'),
-        lienzoGrande,
-        h('button', { type: 'button', class: 'lz-grande-flecha der', title: 'Siguiente (→)', onclick: () => mover(1) }, '›'),
-        pie);
-      function teclasGrande(e) {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(); }
-        if (e.key === 'ArrowLeft') { e.stopPropagation(); mover(-1); }
-        if (e.key === 'ArrowRight') { e.stopPropagation(); mover(1); }
-      }
-      document.addEventListener('keydown', teclasGrande, true);
-      document.body.append(capa);
-      async function mostrar() {
-        const x = p.paginas[indice];
-        pie.textContent = `${p.nombre} · hoja ${indice + 1} de ${p.paginas.length}${x.anulada ? ' · ANULADA' : ''}`;
-        lienzoGrande.replaceChildren(h('div', { class: 'cargando' }));
-        try {
-          const lado = Math.min(2400, Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1));
-          const url = await dibujarMiniatura(`${x.f}:${x.i}`, lado);
-          if (p.paginas[indice] !== x) return;
-          const img = h('img', { src: url, alt: `Hoja ${indice + 1}`, style: x.giro ? `transform: rotate(${x.giro}deg)` : null, class: x.giro % 180 ? 'girada' : '' });
-          img.onload = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
-          lienzoGrande.replaceChildren(img, x.anulada ? h('span', { class: 'lz-sello grande' }, 'ANULADA') : '');
-        } catch { lienzoGrande.textContent = 'No se pudo mostrar esta hoja.'; }
-      }
-      mostrar();
+    // ---------------- Editar con el editor de PDF ----------------
+    async function editarPila(p) {
+      if (!p) { avisar('Selecciona un archivo de la mesa para editarlo.', 'info'); return; }
+      estado.mensaje('Preparando el archivo para editarlo…');
+      let archivo;
+      try {
+        archivo = new File([await pilaAPdf(p, await pdfLib())], `${p.nombre}.pdf`, { type: 'application/pdf' });
+      } catch (e) { estado.mensaje('⚠️ ' + e.message, true); return; }
+      estado.limpiar();
+      const editorEstado = crearEstado();
+      const area = h('div', { class: 'lz-editor' }, editorEstado.el);
+      raiz.classList.add('oculto');
+      c.append(area);
+      window.scrollTo(0, 0);
+      const volver = () => {
+        area.remove();
+        raiz.classList.remove('oculto');
+        alCinta(barra);
+        window.scrollTo(0, 0);
+        ajustarAlto();
+        pintar();
+      };
+      const ok = await abrirEditorPdf(area, archivo, {
+        estado: editorEstado,
+        textoGuardar: '💾 Guardar en el lienzo',
+        alSalir: volver,
+        alGuardar: async (blob, aviso) => {
+          const nuevo = new File([blob], archivo.name, { type: 'application/pdf' });
+          const { id, n } = await abrirFuente(nuevo);
+          guardarHistorial();
+          const destino = pilaPorId(p.id) || pilaNueva(p.nombre, []);
+          destino.paginas = Array.from({ length: n }, (_, i) => ({ id: nuevoId('h'), f: id, i, giro: 0, anulada: false }));
+          abierta = destino.id;
+          selPilas.clear(); selPilas.add(destino.id);
+          volver();
+          avisar(`Cambios guardados en «${destino.nombre}».${aviso ? ' ' + aviso : ''} Puedes deshacerlo con Ctrl+Z.`, 'info');
+        },
+      });
+      if (ok === false) setTimeout(volver, 2500);
     }
 
     // ---------------- Teclado ----------------
     function teclas(e) {
-      if (!document.contains(raiz) || raiz.classList.contains('oculto')) return;
+      if (!activo()) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable=true]')) return;
       const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); deshacer(); }
-      else if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); rehacer(); }
-      else if (ctrl && e.key.toLowerCase() === 'a') {
+      const k = e.key.toLowerCase();
+      const enHojas = foco === 'banco' && hojasSel().length > 0;
+      if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); deshacer(); }
+      else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); rehacer(); }
+      else if (ctrl && k === 'c') { if (copiar()) e.preventDefault(); }
+      else if (ctrl && k === 'x') { e.preventDefault(); cortar(); }
+      else if (ctrl && k === 'd') { e.preventDefault(); if (enHojas) duplicarHojas(); else duplicarPilas(); }
+      else if (ctrl && k === 'm') { e.preventDefault(); unirSeleccion(); }
+      else if (ctrl && k === 'e') { e.preventDefault(); editarPila(foco === 'banco' ? pilaAbierta() : pilaPorId([...selPilas].pop() || abierta)); }
+      else if (ctrl && k === 's') { e.preventDefault(); guardar(foco === 'banco' || !selPilas.size ? [abierta] : [...selPilas]); }
+      else if (ctrl && k === 'a') {
         e.preventDefault();
-        if (raiz.contains(document.activeElement) && document.activeElement.closest('.lz-mesa')) pilas.forEach((p) => selPilas.add(p.id));
-        else pilaAbierta()?.paginas.forEach((x) => selHojas.add(x.id));
-        pintar();
-      } else if (e.key === 'Delete' || e.key === 'Supr') {
-        if (hojasSel().length && !document.activeElement?.closest?.('.lz-mesa')) eliminarHojas(); else if (selPilas.size) eliminarPilas();
-      } else if (!ctrl && e.key.toLowerCase() === 'r') {
+        if (foco === 'mesa') pilas.forEach((p) => selPilas.add(p.id)); else pilaAbierta()?.paginas.forEach((x) => selHojas.add(x.id));
+        refrescar();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        if (enHojas) eliminarHojas(); else if (selPilas.size) eliminarPilas();
+      } else if (!ctrl && !e.altKey && k === 'r') {
         const d = e.shiftKey ? -90 : 90;
-        if (hojasSel().length) girarHojas(d); else girarSeleccion(d);
-      } else if (e.key === 'Escape') { selHojas.clear(); pintar(); }
+        if (enHojas) girarHojas(d); else girarPilas(d);
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        const p = pilaPorId([...selPilas].pop() || abierta);
+        if (p) renombrar(p);
+      } else if (e.key === 'Enter') {
+        const p = foco === 'banco' ? pilaAbierta() : pilaPorId([...selPilas].pop() || abierta);
+        if (p) { e.preventDefault(); verArchivo(p, foco === 'banco' ? Math.max(0, p.paginas.findIndex((x) => selHojas.has(x.id))) : 0); }
+      } else if (e.key === 'Escape') { selHojas.clear(); selPilas.clear(); refrescar(); }
     }
 
     // ---------------- Guardar ----------------
@@ -719,15 +993,14 @@ const lienzo = {
       const copiadas = new Map();
       for (const fid of new Set(p.paginas.filter((x) => fuentes.get(x.f).tipo === 'pdf').map((x) => x.f))) {
         const f = fuentes.get(fid);
-        let orig = origenes.get(fid);
-        if (!orig) {
-          try { orig = await PDFDocument.load(f.bytes, { ignoreEncryption: true }); } catch { throw new Error(`No se pudo leer «${f.archivo.name}».`); }
-          origenes.set(fid, orig);
-        }
+        let orig;
+        try { orig = await PDFDocument.load(f.bytes, { ignoreEncryption: true }); } catch { throw new Error(`No se pudo leer «${f.archivo.name}».`); }
+        origenes.set(fid, orig);
         const unicos = [...new Set(p.paginas.filter((x) => x.f === fid).map((x) => x.i))];
         const pags = await doc.copyPages(orig, unicos);
         copiadas.set(fid, new Map(unicos.map((i, k) => [i, pags[k]])));
       }
+      let fuenteSello = null;
       for (const x of p.paginas) {
         const f = fuentes.get(x.f);
         let pag;
@@ -748,7 +1021,10 @@ const lienzo = {
           pag = doc.addPage(A4);
         }
         if (x.giro) pag.setRotation(degrees((pag.getRotation().angle + x.giro) % 360));
-        if (x.anulada) await sellarAnulada(doc, pag, { degrees, rgb, StandardFonts });
+        if (x.anulada) {
+          fuenteSello ??= await doc.embedFont(StandardFonts.HelveticaBold);
+          sellarAnulada(pag, fuenteSello, { degrees, rgb });
+        }
       }
       return doc.save();
     }
@@ -761,24 +1037,21 @@ const lienzo = {
       return doc.embedJpg(new Uint8Array(await (await canvasABlob(canvas, 'image/jpeg', 0.92)).arrayBuffer()));
     }
 
-    let fuenteSello;
-    async function sellarAnulada(doc, pag, { degrees, rgb, StandardFonts }) {
-      if (!fuenteSello || fuenteSello.doc !== doc) fuenteSello = { doc, f: await doc.embedFont(StandardFonts.HelveticaBold) };
+    function sellarAnulada(pag, fuente, { degrees, rgb }) {
       const { x: x0, y: y0, width: w, height: alto } = pag.getCropBox();
       const rojo = rgb(0.8, 0.1, 0.1);
       const borde = Math.min(w, alto) * 0.025;
       pag.drawRectangle({ x: x0 + borde, y: y0 + borde, width: w - 2 * borde, height: alto - 2 * borde, borderColor: rojo, borderWidth: borde * 0.6, borderOpacity: 0.55 });
       const texto = 'ANULADO';
-      const diag = Math.hypot(w, alto);
       const ang = Math.atan2(alto, w);
-      const tamano = diag * 0.8 / fuenteSello.f.widthOfTextAtSize(texto, 1);
-      const tw = fuenteSello.f.widthOfTextAtSize(texto, tamano);
+      const tamano = Math.hypot(w, alto) * 0.8 / fuente.widthOfTextAtSize(texto, 1);
+      const tw = fuente.widthOfTextAtSize(texto, tamano);
       const th = tamano * 0.7;
       const cx = x0 + w / 2, cy = y0 + alto / 2;
       pag.drawText(texto, {
         x: cx - (tw / 2) * Math.cos(ang) + (th / 2) * Math.sin(ang),
         y: cy - (tw / 2) * Math.sin(ang) - (th / 2) * Math.cos(ang),
-        size: tamano, font: fuenteSello.f, color: rojo, opacity: 0.35, rotate: degrees(ang * 180 / Math.PI),
+        size: tamano, font: fuente, color: rojo, opacity: 0.35, rotate: degrees(ang * 180 / Math.PI),
       });
     }
 
@@ -804,8 +1077,8 @@ const lienzo = {
         estado.progreso(null);
         estado.mensaje('⚠️ ' + (e.message || 'No se pudo guardar.'), true);
       } finally {
-        pintar();
-        botones.forEach((x) => { if (x !== btn.guardar) x.disabled = false; });
+        botones.forEach((x) => { x.disabled = false; });
+        actualizarBotones();
       }
     }
 
