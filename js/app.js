@@ -1,12 +1,14 @@
-import { h } from './util.js?v=202612101442';
-import { aceptado, entregarAlAbrir, avisar } from './ui.js?v=202612101442';
-import pdf from './herramientas/pdf.js?v=202612101442';
-import convertir from './herramientas/convertir.js?v=202612101442';
-import imagenes from './herramientas/imagenes.js?v=202612101442';
-import otros from './herramientas/otros.js?v=202612101442';
-import seguridad from './herramientas/seguridad.js?v=202612101442';
+import { h } from './util.js?v=202612110045';
+import { aceptado, entregarAlAbrir, avisar } from './ui.js?v=202612110045';
+import pdf from './herramientas/pdf.js?v=202612110045';
+import convertir from './herramientas/convertir.js?v=202612110045';
+import imagenes from './herramientas/imagenes.js?v=202612110045';
+import otros from './herramientas/otros.js?v=202612110045';
+import seguridad from './herramientas/seguridad.js?v=202612110045';
+import lienzo from './herramientas/lienzo.js?v=202612110045';
 
 const CATEGORIAS = [
+  { nombre: 'Organizar varios archivos', color: '#b5654a', herramientas: lienzo },
   { nombre: 'Herramientas PDF', color: 'var(--pdf)', herramientas: pdf },
   { nombre: 'Seguridad y reparación', color: '#2f4858', herramientas: seguridad },
   { nombre: 'Convertir', color: 'var(--conv)', herramientas: convertir },

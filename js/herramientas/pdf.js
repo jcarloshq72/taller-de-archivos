@@ -1,6 +1,6 @@
-import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript, cargarFabric, cargarMupdf, cargarImagen, imagenACanvas } from '../util.js?v=202612101442';
-import { extraerLineas, aplicarEdiciones } from '../pdf-texto.js?v=202612101442';
-import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, panelResultados } from '../ui.js?v=202612101442';
+import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript, cargarFabric, cargarMupdf, cargarImagen, imagenACanvas } from '../util.js?v=202612110045';
+import { extraerLineas, aplicarEdiciones } from '../pdf-texto.js?v=202612110045';
+import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, panelResultados } from '../ui.js?v=202612110045';
 
 const PDF = '.pdf,application/pdf';
 
