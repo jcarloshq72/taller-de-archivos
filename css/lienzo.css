@@ -119,3 +119,20 @@
   position: fixed; z-index: 70; pointer-events: none; background: var(--tinta); color: #fff; font-size: .85rem; font-weight: 600;
   padding: 6px 10px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.25); white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* Menú del clic derecho */
+.lz-menu {
+  position: fixed; z-index: 80; min-width: 240px; max-width: 320px; padding: 6px; background: #fff; border: 1px solid var(--borde);
+  border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.2); font-size: .9rem; max-height: calc(100vh - 12px); overflow: auto;
+}
+.lz-menu-titulo { padding: 4px 10px 6px; font-size: .78rem; color: var(--tinta-suave); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--borde); margin-bottom: 4px; }
+.lz-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px;
+  background: none; color: var(--tinta); font: inherit; text-align: left; cursor: pointer;
+}
+.lz-menu button:hover:not(:disabled), .lz-menu button:focus-visible { background: #f4ede3; outline: none; }
+.lz-menu button:disabled { opacity: .4; cursor: default; }
+.lz-menu button.peligro { color: #b3261e; }
+.lz-menu button.peligro:hover { background: #fdecea; }
+.lz-menu kbd { font-family: inherit; font-size: .75rem; color: var(--tinta-suave); }
+.lz-menu-sep { height: 1px; background: var(--borde); margin: 4px 6px; }

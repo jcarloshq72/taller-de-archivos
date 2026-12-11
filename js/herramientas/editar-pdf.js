@@ -1,8 +1,8 @@
 // Editor de PDF: todas las páginas seguidas (se baja con la rueda del ratón), edición del texto original,
 // mover líneas de texto, resaltar/subrayar/tachar por colores y añadir textos, imágenes, recuadros y dibujos.
-import { h, pdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, hexARgb, cargarFabric, cargarMupdf, cargarImagen, imagenACanvas } from '../util.js?v=202612110224';
-import { extraerLineas, aplicarEdiciones, aplicarResaltes } from '../pdf-texto.js?v=202612110224';
-import { zonaArchivos, crearEstado, panelResultados } from '../ui.js?v=202612110224';
+import { h, pdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, hexARgb, cargarFabric, cargarMupdf, cargarImagen, imagenACanvas } from '../util.js?v=202612110231';
+import { extraerLineas, aplicarEdiciones, aplicarResaltes } from '../pdf-texto.js?v=202612110231';
+import { zonaArchivos, crearEstado, panelResultados } from '../ui.js?v=202612110231';
 
 const PDF = '.pdf,application/pdf';
 
