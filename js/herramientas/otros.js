@@ -1,6 +1,6 @@
-import { h, nombreBase, extension, cargarScript, descargar, leer } from '../util.js?v=202612110045';
-import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados } from '../ui.js?v=202612110045';
-import { docxAHtml, hojaParaPdf, htmlAPdf } from './convertir.js?v=202612110045';
+import { h, nombreBase, extension, cargarScript, descargar, leer } from '../util.js?v=202612110111';
+import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados, alCinta } from '../ui.js?v=202612110111';
+import { docxAHtml, hojaParaPdf, htmlAPdf } from './convertir.js?v=202612110111';
 
 const TEXTO = '.txt,.csv,.tsv,.json,.md,.html,.htm,.xml,.css,.js,.log,.ini,.yml,.yaml,.srt,text/*';
 const ZIP = '.zip,application/zip,application/x-zip-compressed';
@@ -64,7 +64,7 @@ const editarWord = {
         } catch (e) { console.error(e); estado.mensaje('⚠️ ' + e.message, true); }
       };
       area.replaceChildren(h('div', { 'data-sin-guardar': 'si' },
-        h('div', { class: 'barra-herr' },
+        alCinta(h('div', { class: 'barra-herr' },
           bloque,
           b('𝐁', 'Negrita', cmd('bold')), b('𝐼', 'Cursiva', cmd('italic')), b('U̲', 'Subrayado', cmd('underline')), colorTexto,
           h('span', { class: 'sep' }),
@@ -76,7 +76,7 @@ const editarWord = {
           b('↶', 'Deshacer', cmd('undo')), b('↷', 'Rehacer', cmd('redo')),
           h('span', { class: 'sep' }),
           h('button', { class: 'boton peque', onclick: () => guardar('docx') }, '💾 Guardar Word'),
-          h('button', { class: 'boton peque', onclick: () => guardar('pdf') }, '📄 Guardar PDF')),
+          h('button', { class: 'boton peque', onclick: () => guardar('pdf') }, '📄 Guardar PDF'))),
         hoja), resultados);
       hoja.focus();
     }
@@ -126,7 +126,7 @@ const editarTexto = {
         contar();
       };
       area.replaceChildren(h('div', { 'data-sin-guardar': 'si' },
-        h('div', { class: 'barra-herr' },
+        alCinta(h('div', { class: 'barra-herr' },
           buscar, h('button', { class: 'boton secundario peque', onclick: buscarSiguiente }, '🔎 Buscar'),
           reemplazar, h('button', { class: 'boton secundario peque', onclick: reemplazarTodo }, 'Reemplazar todo'),
           h('span', { class: 'sep' }), info,
@@ -134,7 +134,7 @@ const editarTexto = {
           h('button', { class: 'boton peque', onclick: () => {
             const n = nombreIn.value.trim() || 'texto.txt';
             descargar(new Blob([ta.value], { type: 'text/plain;charset=utf-8' }), extension(n) ? n : n + '.txt');
-          } }, '💾 Guardar')),
+          } }, '💾 Guardar'))),
         ta));
       ta.focus();
     }

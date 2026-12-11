@@ -1,5 +1,5 @@
-import { h, nombreBase, cargarFabric, cargarImagen, imagenACanvas, canvasABlob, esHeic } from '../util.js?v=202612110045';
-import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados } from '../ui.js?v=202612110045';
+import { h, nombreBase, cargarFabric, cargarImagen, imagenACanvas, canvasABlob, esHeic } from '../util.js?v=202612110111';
+import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados, alCinta } from '../ui.js?v=202612110111';
 
 const IMAGENES = 'image/*,.heic,.heif';
 
@@ -116,7 +116,7 @@ const editor = {
       const resultados = h('div');
 
       area.replaceChildren(h('div', { class: 'panel ancho', 'data-sin-guardar': 'si' },
-        h('div', { class: 'barra-herr' },
+        alCinta(h('div', { class: 'barra-herr' },
           btnRecortar,
           h('button', { class: 'boton secundario peque', onclick: () => transformar('izq') }, '↺ Girar'),
           h('button', { class: 'boton secundario peque', onclick: () => transformar('der') }, '↻ Girar'),
@@ -133,7 +133,7 @@ const editor = {
           h('button', { class: 'boton secundario peque', title: 'Borrar lo seleccionado', onclick: borrarSel }, '🗑️'),
           h('span', { class: 'sep' }),
           h('label', {}, 'Guardar como', formato),
-          h('button', { class: 'boton peque', onclick: exportar }, '💾 Guardar imagen')),
+          h('button', { class: 'boton peque', onclick: exportar }, '💾 Guardar imagen'))),
         h('div', { class: 'lienzo-envoltura' }, el)), resultados);
 
       color.addEventListener('input', () => {
@@ -197,8 +197,8 @@ const editor = {
         base = nuevo;
         // Los filtros ya quedaron aplicados al aplanar
         Object.assign(ajustes, { brillo: 0, contraste: 0, saturacion: 0, bn: false, sepia: false });
-        area.querySelectorAll('input[type=range]').forEach((r) => { r.value = 0; });
-        area.querySelectorAll('.barra-herr input[type=checkbox]').forEach((r) => { r.checked = false; });
+        document.querySelectorAll('#cinta input[type=range]').forEach((r) => { r.value = 0; });
+        document.querySelectorAll('#cinta .barra-herr input[type=checkbox]').forEach((r) => { r.checked = false; });
         montarBase();
       }
 

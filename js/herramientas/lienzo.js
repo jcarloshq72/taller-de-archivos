@@ -1,8 +1,8 @@
 // Lienzo de archivos: una mesa de trabajo donde cada archivo es una pila de hojas.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas,
 // eliminarlas y guardar el resultado como PDF. Todo ocurre en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110045';
-import { zonaArchivos, crearEstado, avisar } from '../ui.js?v=202612110045';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110111';
+import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110111';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = [595.28, 841.89];
@@ -19,14 +19,12 @@ let contador = 0;
 const nuevoId = (p) => `${p}${++contador}`;
 
 const lienzo = {
-  id: 'lienzo', acepta: ACEPTA, varios: true, icono: '🗃️', titulo: 'Lienzo de archivos',
+  id: 'lienzo', acepta: ACEPTA, varios: true, ancha: true, icono: '🗃️', titulo: 'Lienzo de archivos',
   claves: 'paperport mesa escritorio organizar varios archivos pilas deshojar unir juntar separar rotar girar anular eliminar mover hojas paginas imagenes',
   desc: 'Pon muchos PDF e imágenes sobre una mesa: únelos, deshójalos, mueve hojas entre ellos, gíralos, anúlalos y guarda el resultado.',
   async montar(c) {
     cargarEstilos();
-    const vista = document.getElementById('vista');
-    vista.classList.add('vista-lienzo');
-    const alSalir = () => { vista.classList.remove('vista-lienzo'); window.removeEventListener('hashchange', alSalir); document.removeEventListener('keydown', teclas); };
+    const alSalir = () => { window.removeEventListener('hashchange', alSalir); document.removeEventListener('keydown', teclas); };
     window.addEventListener('hashchange', alSalir);
 
     // ---------------- Estado ----------------
@@ -90,17 +88,10 @@ const lienzo = {
       h('p', { class: 'lz-ayuda' }, 'Arrastra las hojas para ordenarlas, o suéltalas sobre otra pila de la mesa para moverlas allí (o en un espacio libre de la mesa para crear una pila nueva). Doble clic: ver en grande.'),
       hojas);
 
-    const raiz = h('div', { class: 'lz', style: '--tam:150px' }, barra, mesa, ayudaMesa, banco, estado.el);
+    const raiz = h('div', { class: 'lz', style: '--tam:150px' }, mesa, ayudaMesa, banco, estado.el);
     c.append(zona, raiz);
-    ajustarAltoCabecera();
-    window.addEventListener('resize', ajustarAltoCabecera);
     document.addEventListener('keydown', teclas);
 
-    function ajustarAltoCabecera() {
-      const cab = document.querySelector('.cabecera');
-      const fija = cab && getComputedStyle(cab).position === 'sticky';
-      raiz.style.setProperty('--cab', (fija ? cab.offsetHeight : 0) + 'px');
-    }
 
     // ---------------- Cargar archivos ----------------
     async function agregarArchivos(lista, destino = null) {
@@ -408,6 +399,8 @@ const lienzo = {
       zona.classList.toggle('oculto', hay);
       raiz.classList.toggle('oculto', !hay);
       if (hay) raiz.dataset.sinGuardar = 'si'; else delete raiz.dataset.sinGuardar;
+      // La barra principal va en la cinta superior, para dejar la mesa libre.
+      if (hay && !barra.isConnected) alCinta(barra); else if (!hay && barra.isConnected) alCinta();
       pintarMesa();
       pintarBanco();
       actualizarBotones();

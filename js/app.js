@@ -1,11 +1,11 @@
-import { h } from './util.js?v=202612110045';
-import { aceptado, entregarAlAbrir, avisar } from './ui.js?v=202612110045';
-import pdf from './herramientas/pdf.js?v=202612110045';
-import convertir from './herramientas/convertir.js?v=202612110045';
-import imagenes from './herramientas/imagenes.js?v=202612110045';
-import otros from './herramientas/otros.js?v=202612110045';
-import seguridad from './herramientas/seguridad.js?v=202612110045';
-import lienzo from './herramientas/lienzo.js?v=202612110045';
+import { h } from './util.js?v=202612110111';
+import { aceptado, entregarAlAbrir, avisar } from './ui.js?v=202612110111';
+import pdf from './herramientas/pdf.js?v=202612110111';
+import convertir from './herramientas/convertir.js?v=202612110111';
+import imagenes from './herramientas/imagenes.js?v=202612110111';
+import otros from './herramientas/otros.js?v=202612110111';
+import seguridad from './herramientas/seguridad.js?v=202612110111';
+import lienzo from './herramientas/lienzo.js?v=202612110111';
 
 const CATEGORIAS = [
   { nombre: 'Organizar varios archivos', color: '#b5654a', herramientas: lienzo },
@@ -19,17 +19,68 @@ const TODAS = CATEGORIAS.flatMap((c) => c.herramientas.map((t) => ({ ...t, color
 
 const vista = document.getElementById('vista');
 
+const buscador = document.getElementById('buscador');
+const contexto = document.getElementById('contexto');
+const sinAcentos = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Título, descripción y ayuda de la vista actual: van en la cinta superior para dejar libre el centro. */
+function ponerContexto({ titulo, desc, aviso, volver }) {
+  contexto.replaceChildren(...[
+    volver ? h('a', { class: 'volver', href: '#/', title: 'Todas las herramientas' }, '←') : null,
+    h('div', { class: 'contexto-textos' },
+      h('h1', { title: titulo }, titulo),
+      desc ? h('p', { title: desc }, desc) : null),
+    aviso ? h('details', { class: 'info' },
+      h('summary', { title: 'Cómo funciona' }, 'ℹ️', h('span', { class: 'info-texto' }, ' Ayuda')),
+      h('div', { class: 'globo' }, aviso)) : null,
+  ].filter(Boolean));
+}
+// La ayuda desplegable se cierra al hacer clic fuera de ella.
+document.addEventListener('click', (e) => {
+  const abierta = contexto.querySelector('details.info[open]');
+  if (abierta && !abierta.contains(e.target)) abierta.open = false;
+});
+
+let secciones = [];
+function filtrar() {
+  const q = sinAcentos(buscador.value.trim());
+  for (const sec of secciones) {
+    let visibles = 0;
+    for (const t of sec._tarjetas) {
+      const ok = !q || t._texto.includes(q);
+      t.classList.toggle('oculto', !ok);
+      visibles += ok;
+    }
+    sec.classList.toggle('oculto', !visibles);
+  }
+}
+buscador.addEventListener('input', () => {
+  // Desde una herramienta, escribir en el buscador vuelve a la lista de herramientas.
+  if (location.hash.replace(/^#\/?/, '')) { location.hash = '#/'; return; }
+  filtrar();
+});
+buscador.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const visibles = vista.querySelectorAll('.tarjeta:not(.oculto)');
+    if (visibles.length === 1) { buscador.value = ''; location.hash = visibles[0].getAttribute('href'); }
+  } else if (e.key === 'Escape') { buscador.value = ''; filtrar(); }
+});
+
 function portada() {
   document.title = 'Taller de Archivos · Herramientas gratuitas y privadas';
-  const buscador = h('input', { type: 'search', placeholder: '🔎 Buscar herramienta (ej. unir, comprimir, Word)…', 'aria-label': 'Buscar herramienta' });
-  const secciones = CATEGORIAS.map((c) => {
+  ponerContexto({
+    titulo: 'Todas las herramientas para tus archivos, en un solo taller',
+    desc: 'Une, divide, comprime, convierte y edita PDF, Word e imágenes. Gratis, sin registrarte y sin subir nada a internet: todo ocurre en tu navegador.',
+    aviso: '💡 Consejo: arrastra tus archivos y suéltalos directamente sobre una herramienta para empezar. Usa el buscador de arriba para encontrar una herramienta (pulsa Enter si solo queda una).',
+  });
+  secciones = CATEGORIAS.map((c) => {
     const tarjetas = c.herramientas.map((t) => {
       const a = h('a', { class: 'tarjeta', href: '#/' + t.id, style: `--color:${c.color}` },
         h('span', { class: 'icono', 'aria-hidden': 'true' }, t.icono),
         h('span', { class: 'textos' }, h('strong', {}, t.titulo), h('span', { class: 'desc' }, t.desc)),
         h('span', { class: 'soltar-aqui', 'aria-hidden': 'true' }, 'Suelta para empezar'));
       a.title = t.desc;
-      a._texto = (t.titulo + ' ' + t.desc + ' ' + (t.claves || '')).toLowerCase();
+      a._texto = sinAcentos(t.titulo + ' ' + t.desc + ' ' + (t.claves || ''));
       prepararSoltar(a, t);
       return a;
     });
@@ -37,25 +88,8 @@ function portada() {
     sec._tarjetas = tarjetas;
     return sec;
   });
-  buscador.addEventListener('input', () => {
-    const q = buscador.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    for (const sec of secciones) {
-      let visibles = 0;
-      for (const t of sec._tarjetas) {
-        const ok = !q || t._texto.normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q);
-        t.classList.toggle('oculto', !ok);
-        visibles += ok;
-      }
-      sec.classList.toggle('oculto', !visibles);
-    }
-  });
-  vista.replaceChildren(
-    h('section', { class: 'portada' },
-      h('h1', {}, 'Todas las herramientas para tus archivos, en un solo taller'),
-      h('p', {}, 'Une, divide, comprime, convierte y edita PDF, Word e imágenes. Gratis, sin registrarte y sin subir nada a internet: todo ocurre en tu navegador.'),
-      h('div', { class: 'buscador' }, buscador),
-      h('p', { class: 'consejo' }, '💡 Consejo: arrastra tus archivos y suéltalos directamente sobre una herramienta para empezar.')),
-    h('div', { class: 'categorias' }, secciones));
+  vista.replaceChildren(h('div', { class: 'categorias' }, secciones));
+  filtrar();
 }
 
 /** Nombre legible de los tipos que admite una herramienta. */
@@ -110,11 +144,8 @@ window.addEventListener('drop', (e) => { if (conArchivos(e)) e.preventDefault();
 async function abrirHerramienta(t) {
   document.title = `${t.titulo} · Taller de Archivos`;
   const cuerpo = h('div');
-  vista.replaceChildren(
-    h('a', { class: 'volver', href: '#/' }, '← Todas las herramientas'),
-    h('div', { class: 'titulo-herr' }, h('h1', {}, `${t.icono} ${t.titulo}`), h('p', {}, t.desc)),
-    ...(t.aviso ? [h('div', { class: 'aviso' }, t.aviso)] : []),
-    cuerpo);
+  ponerContexto({ titulo: `${t.icono} ${t.titulo}`, desc: t.desc, aviso: t.aviso, volver: true });
+  vista.replaceChildren(cuerpo);
   try {
     await t.montar(cuerpo);
   } catch (e) {
@@ -127,9 +158,11 @@ function enrutar() {
   const id = location.hash.replace(/^#\/?/, '');
   const t = TODAS.find((x) => x.id === id);
   vista.classList.toggle('portada-ancha', !t);
-  if (t) abrirHerramienta(t); else portada();
+  vista.classList.toggle('vista-ancha', !!t?.ancha);
+  document.getElementById('cinta').replaceChildren();
+  if (t) { buscador.value = ''; abrirHerramienta(t); } else portada();
   window.scrollTo(0, 0);
-  vista.focus({ preventScroll: true });
+  if (document.activeElement !== buscador) vista.focus({ preventScroll: true });
 }
 
 window.addEventListener('hashchange', enrutar);

@@ -1,13 +1,11 @@
 /* Lienzo de archivos: mesa con pilas de hojas y mesa de trabajo con las hojas de la pila abierta. */
-main.vista-lienzo { max-width: none; padding-left: 20px; padding-right: 20px; }
 .lz { --tam: 150px; }
 
 .lz-barra {
-  position: sticky; top: var(--cab, 0px); z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  padding: 8px 10px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; box-shadow: var(--sombra); margin-bottom: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
 }
 .lz-btn {
-  border: 1px solid var(--borde); background: #fff; color: var(--tinta); border-radius: 8px; padding: 7px 11px; font-size: .9rem;
+  border: 1px solid var(--borde); background: #fff; color: var(--tinta); border-radius: 8px; padding: 5px 10px; font-size: .86rem;
   cursor: pointer; white-space: nowrap; font-family: inherit;
 }
 .lz-btn:hover:not(:disabled) { background: #f4ede3; border-color: #d6c8b4; }
@@ -97,9 +95,8 @@ main.vista-lienzo { max-width: none; padding-left: 20px; padding-right: 20px; }
 .lz-grande-pie { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #fff; font-size: .9rem; }
 
 @media (max-width: 600px) {
-  main.vista-lienzo { padding-left: 10px; padding-right: 10px; }
   .lz { --tam: 110px !important; }
-  .lz-barra { position: static; }
+  .lz-barra { flex-wrap: nowrap; width: max-content; }
   .lz-tam { display: none; }
   .lz-btn { padding: 6px 8px; font-size: .82rem; }
   .lz-hueco { display: none; }
