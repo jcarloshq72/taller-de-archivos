@@ -1,5 +1,5 @@
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarScript, cargarImagen, imagenACanvas, canvasABlob, parseRangos } from '../util.js?v=202612101442';
-import { herramientaEstandar } from '../ui.js?v=202612101442';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarScript, cargarImagen, imagenACanvas, canvasABlob, parseRangos } from '../util.js?v=202612110048';
+import { herramientaEstandar } from '../ui.js?v=202612110048';
 
 const PDF = '.pdf,application/pdf';
 const IMAGENES = 'image/*,.heic,.heif';

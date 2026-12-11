@@ -7,7 +7,7 @@ Web: https://jcarloshq72.github.io/taller-de-archivos/
 
 ## Herramientas
 
-- **PDF:** unir, dividir, comprimir, organizar páginas, rotar, editar (cambiar el texto original, añadir texto, imágenes, firmas y dibujos), numerar páginas, marca de agua.
+- **PDF:** unir, dividir, comprimir, organizar páginas, rotar, editar (todas las páginas seguidas; cambiar o mover el texto original, resaltar, subrayar o tachar por colores, añadir texto, imágenes, firmas y dibujos), numerar páginas, marca de agua.
 - **Seguridad y reparación:** proteger con contraseña, quitar contraseña, censurar datos, recortar márgenes, reparar PDF.
 - **Convertir:** Word a PDF, PDF a Word, imágenes a PDF, PDF a imágenes, PDF a texto, convertir formato de imagen (JPG, PNG, WebP, HEIC).
 - **Imágenes:** comprimir, cambiar tamaño, editor (recortar, girar, filtros, texto, dibujo).
