@@ -1,5 +1,5 @@
 // Componentes de interfaz reutilizables: zona para soltar archivos, lista, opciones y resultados.
-import { h, tamano, descargar, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612110140';
+import { h, tamano, descargar, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612110224';
 
 // Archivos soltados sobre una tarjeta de la portada: los recoge la primera zona que se monte.
 let pendientes = null;

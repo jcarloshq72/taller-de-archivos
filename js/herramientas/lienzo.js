@@ -1,9 +1,9 @@
 // Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
 // copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110140';
-import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110140';
-import { abrirEditorPdf } from './editar-pdf.js?v=202612110140';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110224';
+import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110224';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612110224';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = [595.28, 841.89];
@@ -701,38 +701,74 @@ const lienzo = {
       mesa.focus({ preventScroll: true });
       foco = 'mesa';
       const x0 = e.clientX, y0 = e.clientY, sx0 = mesa.scrollLeft, sy0 = mesa.scrollTop;
-      let grupo = null, destino = null;
+      let grupo = null, destino = null, nombreGrupo = '';
+      // Etiqueta que sigue al ratón y dice qué pasará al soltar
+      const etiqueta = h('div', { class: 'lz-etiqueta-arrastre' });
       const mover = (ev) => {
         if (!grupo) {
           if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
-          if (!selPilas.has(p.id)) { selPilas.clear(); selPilas.add(p.id); if (abierta !== p.id) { abierta = p.id; selHojas.clear(); pintarBanco(); } refrescar(); }
+          // Arrastrar no cambia la pila abierta abajo: así se puede soltar una pila en las hojas de otra.
+          if (!selPilas.has(p.id)) { selPilas.clear(); selPilas.add(p.id); refrescar(); }
           grupo = [...superficie.children].filter((x) => selPilas.has(x._id)).map((x) => ({ el: x, p: pilaPorId(x._id), x: pilaPorId(x._id).x, y: pilaPorId(x._id).y }));
           grupo.forEach((g) => g.el.classList.add('moviendo'));
+          nombreGrupo = grupo.length > 1 ? `${grupo.length} pilas` : `«${p.nombre}»`;
+          const ab = pilaAbierta();
+          banco.dataset.pista = !ab ? `⬇ Suelta aquí para abrir ${nombreGrupo} en este panel`
+            : selPilas.has(ab.id) ? `${nombreGrupo} ya está abierta en este panel. Abre otra pila (clic) para pasarle hojas.`
+              : `⬇ Suelta aquí para pasar las hojas de ${nombreGrupo} a «${ab.nombre}»`;
+          raiz.classList.add('pila-en-vuelo');
+          document.body.append(etiqueta);
         }
-        // Desplaza la mesa si se llega al borde
         const r = mesa.getBoundingClientRect();
-        if (ev.clientY > r.bottom - 30) mesa.scrollTop += 14; else if (ev.clientY < r.top + 30) mesa.scrollTop -= 14;
-        if (ev.clientX > r.right - 30) mesa.scrollLeft += 14; else if (ev.clientX < r.left + 30) mesa.scrollLeft -= 14;
-        const dx = ev.clientX - x0 + mesa.scrollLeft - sx0, dy = ev.clientY - y0 + mesa.scrollTop - sy0;
-        grupo.forEach((g) => { g.el.style.left = Math.max(0, g.x + dx) + 'px'; g.el.style.top = Math.max(0, g.y + dy) + 'px'; });
+        const enMesa = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+        if (enMesa) {
+          // Desplaza la mesa solo si el ratón está dentro de ella, cerca del borde
+          if (ev.clientY > r.bottom - 24) mesa.scrollTop += 12; else if (ev.clientY < r.top + 24) mesa.scrollTop -= 12;
+          if (ev.clientX > r.right - 24) mesa.scrollLeft += 12; else if (ev.clientX < r.left + 24) mesa.scrollLeft -= 12;
+          const dx = ev.clientX - x0 + mesa.scrollLeft - sx0, dy = ev.clientY - y0 + mesa.scrollTop - sy0;
+          grupo.forEach((g) => { g.el.style.left = Math.max(0, g.x + dx) + 'px'; g.el.style.top = Math.max(0, g.y + dy) + 'px'; g.el.classList.remove('fuera'); });
+        } else {
+          // Fuera de la mesa la pila vuelve a su sitio (por si se suelta en otra parte) y solo la sigue la etiqueta.
+          grupo.forEach((g) => { g.el.style.left = g.x + 'px'; g.el.style.top = g.y + 'px'; g.el.classList.add('fuera'); });
+        }
         limpiarMarcas();
         destino = null;
         const bajo = document.elementFromPoint(ev.clientX, ev.clientY);
         const otra = bajo?.closest('.lz-pila');
         const hoja = bajo?.closest('.lz-hoja');
-        if (otra && !selPilas.has(otra._id)) { destino = { tipo: 'pila', id: otra._id }; otra.classList.add('unir'); }
-        else if (hoja && !selPilas.has(abierta)) {
-          const rh = hoja.getBoundingClientRect();
-          destino = { tipo: 'hoja', id: hoja._id, despues: ev.clientX > rh.left + rh.width / 2 };
-          hoja.classList.add(destino.despues ? 'despues' : 'antes');
-        } else if (bajo?.closest('.lz-banco') && !selPilas.has(abierta) && pilaAbierta()) { destino = { tipo: 'banco' }; hojas.classList.add('destino'); }
+        const enBanco = bajo?.closest('.lz-banco');
+        let texto = '✥ Mover en la mesa';
+        if (otra && !selPilas.has(otra._id)) {
+          destino = { tipo: 'pila', id: otra._id }; otra.classList.add('unir');
+          texto = `🧩 Unir con «${pilaPorId(otra._id).nombre}»`;
+        } else if (enBanco) {
+          const ab = pilaAbierta();
+          if (!ab) { destino = { tipo: 'abrir' }; texto = '⬇ Abrir en el panel de hojas'; banco.classList.add('destino'); }
+          else if (selPilas.has(ab.id)) { texto = '🚫 Ya está abierta abajo'; }
+          else if (hoja) {
+            const rh = hoja.getBoundingClientRect();
+            destino = { tipo: 'hoja', id: hoja._id, despues: ev.clientX > rh.left + rh.width / 2 };
+            hoja.classList.add(destino.despues ? 'despues' : 'antes');
+            banco.classList.add('destino');
+            texto = `⬇ Pasar a «${ab.nombre}» en esta posición`;
+          } else { destino = { tipo: 'banco' }; banco.classList.add('destino'); texto = `⬇ Pasar al final de «${ab.nombre}»`; }
+        } else if (!enMesa) texto = '↩ Suelta en la mesa o en el panel de hojas';
+        etiqueta.textContent = `${nombreGrupo}: ${texto}`;
+        etiqueta.style.left = ev.clientX + 14 + 'px';
+        etiqueta.style.top = ev.clientY + 16 + 'px';
       };
       const soltar = (ev) => {
         window.removeEventListener('pointermove', mover);
         window.removeEventListener('pointerup', soltar);
         window.removeEventListener('pointercancel', soltar);
         limpiarMarcas();
+        etiqueta.remove();
+        raiz.classList.remove('pila-en-vuelo');
         if (!grupo) { clicPila(ev, p); return; }
+        if (destino?.tipo === 'abrir') {
+          grupo.forEach((g) => { g.el.style.left = g.x + 'px'; g.el.style.top = g.y + 'px'; });
+          abierta = p.id; selHojas.clear(); pintar(); return;
+        }
         guardarHistorial();
         const movidas = ordenLectura(grupo.map((g) => g.p));
         if (destino?.tipo === 'pila') {
@@ -747,6 +783,7 @@ const lienzo = {
           const nuevas = movidas.flatMap((m) => m.paginas);
           if (destino.tipo === 'hoja') insertarHojasEn(nuevas, destino); else pilaAbierta()?.paginas.push(...nuevas);
           selPilas.clear(); if (abierta) selPilas.add(abierta);
+          avisar(`Se ${movidas.length > 1 ? 'pasaron las hojas de las pilas' : `pasaron las hojas de «${movidas[0].nombre}»`} a «${pilaAbierta()?.nombre}». Puedes deshacerlo con Ctrl+Z.`, 'info');
         } else {
           grupo.forEach((g) => { g.p.x = parseFloat(g.el.style.left); g.p.y = parseFloat(g.el.style.top); });
           // Las pilas movidas quedan encima de las demás
