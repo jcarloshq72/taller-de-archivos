@@ -1,9 +1,9 @@
 // Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
 // copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110224';
-import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110224';
-import { abrirEditorPdf } from './editar-pdf.js?v=202612110224';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110231';
+import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110231';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612110231';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = [595.28, 841.89];
@@ -40,6 +40,7 @@ const lienzo = {
       window.removeEventListener('resize', ajustarAlto);
       document.removeEventListener('keydown', teclas);
       document.removeEventListener('paste', alPegar);
+      cerrarMenu();
     };
     window.addEventListener('hashchange', alSalir);
 
@@ -884,6 +885,168 @@ const lienzo = {
       limpiarVacias();
       pintar();
     });
+
+    // ---------------- Menú del clic derecho ----------------
+    let menuAbierto = null;
+    function cerrarMenu() {
+      if (!menuAbierto) return;
+      menuAbierto.remove(); menuAbierto = null;
+      document.removeEventListener('pointerdown', fueraDelMenu, true);
+      document.removeEventListener('keydown', teclasMenu, true);
+      window.removeEventListener('blur', cerrarMenu);
+    }
+    function fueraDelMenu(e) { if (!menuAbierto?.contains(e.target)) cerrarMenu(); }
+    function teclasMenu(e) {
+      const botones = [...menuAbierto.querySelectorAll('button:not(:disabled)')];
+      const k = botones.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrarMenu(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); botones[(k + 1) % botones.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); botones[(k - 1 + botones.length) % botones.length]?.focus(); }
+    }
+    /** items: [{ texto, atajo, fn, desactivado, peligro }] o '-' para una línea separadora. */
+    function abrirMenu(x, y, titulo, items) {
+      cerrarMenu();
+      const menu = h('div', { class: 'lz-menu', role: 'menu', 'aria-label': titulo },
+        h('div', { class: 'lz-menu-titulo' }, titulo),
+        items.filter(Boolean).map((it) => (it === '-' ? h('div', { class: 'lz-menu-sep', role: 'separator' })
+          : h('button', { type: 'button', role: 'menuitem', class: it.peligro ? 'peligro' : '', disabled: it.desactivado || null, onclick: () => { cerrarMenu(); it.fn(); } },
+            h('span', {}, it.texto), it.atajo ? h('kbd', {}, it.atajo) : null))));
+      document.body.append(menu);
+      const r = menu.getBoundingClientRect();
+      menu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
+      menu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
+      menuAbierto = menu;
+      document.addEventListener('pointerdown', fueraDelMenu, true);
+      document.addEventListener('keydown', teclasMenu, true);
+      window.addEventListener('blur', cerrarMenu);
+      menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    }
+
+    raiz.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('input, textarea')) return;
+      const pilaEl = e.target.closest('.lz-pila');
+      const hojaEl = e.target.closest('.lz-hoja');
+      if (pilaEl) {
+        e.preventDefault();
+        foco = 'mesa';
+        // Si se hace clic derecho fuera de la selección, se elige solo esa pila.
+        if (!selPilas.has(pilaEl._id)) { selPilas.clear(); selPilas.add(pilaEl._id); ultimaPila = pilaEl._id; refrescar(); }
+        menuPilas(e.clientX, e.clientY, pilaPorId(pilaEl._id));
+      } else if (hojaEl) {
+        e.preventDefault();
+        foco = 'banco';
+        if (!selHojas.has(hojaEl._id)) { selHojas.clear(); selHojas.add(hojaEl._id); ultimaHoja = hojaEl._id; refrescar(); }
+        menuHojas(e.clientX, e.clientY);
+      } else if (e.target.closest('.lz-mesa')) {
+        e.preventDefault();
+        foco = 'mesa';
+        const punto = puntoMesa(e);
+        abrirMenu(e.clientX, e.clientY, 'Mesa', [
+          { texto: '📥 Pegar aquí', atajo: 'Ctrl+V', desactivado: !portapapeles, fn: () => { pegar(); if (portapapeles?.tipo === 'pilas' || portapapeles?.tipo === 'hojas') moverSeleccionA(punto); } },
+          { texto: '➕ Añadir archivos…', fn: () => entrada.click() },
+          '-',
+          { texto: '☑️ Seleccionar todo', atajo: 'Ctrl+A', fn: () => { pilas.forEach((p) => selPilas.add(p.id)); refrescar(); } },
+          { texto: '▦ Acomodar en filas', fn: () => { guardarHistorial(); acomodar(ordenLectura()); pintar(); } },
+          { texto: 'A↓Z Acomodar por nombre', fn: ordenarPilas },
+          '-',
+          { texto: '⬇️ Guardar todo', fn: () => guardar(ordenLectura().map((p) => p.id)) },
+        ]);
+      }
+    });
+
+    /** Lleva las pilas recién pegadas al punto donde se hizo clic derecho. */
+    function moverSeleccionA(punto) {
+      const sel = pilasSeleccionadas();
+      if (!sel.length) return;
+      const x0 = Math.min(...sel.map((p) => p.x)), y0 = Math.min(...sel.map((p) => p.y));
+      sel.forEach((p) => { p.x = Math.max(0, punto.x + p.x - x0); p.y = Math.max(0, punto.y + p.y - y0); });
+      pintarMesa();
+    }
+
+    function menuPilas(x, y, p) {
+      const sel = pilasSeleccionadas();
+      const n = sel.length;
+      const conVarias = sel.some((q) => q.paginas.length > 1);
+      if (n > 1) {
+        const hojasTotal = sel.reduce((t, q) => t + q.paginas.length, 0);
+        abrirMenu(x, y, `${n} pilas seleccionadas · ${plural(hojasTotal, 'hoja', 'hojas')}`, [
+          { texto: `🧩 Unir en una sola pila`, atajo: 'Ctrl+M', fn: unirSeleccion },
+          { texto: '🍃 Desapilar todas (deshojar)', desactivado: !conVarias, fn: deshojarSeleccion },
+          '-',
+          { texto: '↻ Girar a la derecha', atajo: 'R', fn: () => girarPilas(90) },
+          { texto: '↺ Girar a la izquierda', atajo: 'Mayús+R', fn: () => girarPilas(-90) },
+          { texto: '🔃 Girar 180°', fn: () => girarPilas(180) },
+          '-',
+          { texto: '📋 Copiar', atajo: 'Ctrl+C', fn: () => { foco = 'mesa'; copiar(); } },
+          { texto: '✂️ Cortar', atajo: 'Ctrl+X', fn: () => { foco = 'mesa'; cortar(); } },
+          { texto: '⧉ Duplicar', atajo: 'Ctrl+D', fn: duplicarPilas },
+          '-',
+          { texto: '💾 Guardar cada una como PDF (ZIP)', atajo: 'Ctrl+S', fn: () => guardar(sel.map((q) => q.id)) },
+          { texto: '📄 Unir y guardar en un solo PDF', fn: () => { unirSeleccion(); guardar([sel[0].id]); } },
+          '-',
+          { texto: '🗑️ Quitar de la mesa', atajo: 'Supr', peligro: true, fn: eliminarPilas },
+        ]);
+        return;
+      }
+      const varias = p.paginas.length > 1;
+      abrirMenu(x, y, `${p.nombre} · ${plural(p.paginas.length, 'hoja', 'hojas')}`, [
+        { texto: '📂 Abrir sus hojas abajo', fn: () => { abierta = p.id; selHojas.clear(); pintar(); } },
+        { texto: '👁️ Ver en grande', atajo: 'Intro', fn: () => verArchivo(p, 0) },
+        { texto: '✏️ Editar', atajo: 'Ctrl+E', fn: () => editarPila(p) },
+        { texto: '🏷️ Renombrar', atajo: 'F2', fn: () => renombrar(p) },
+        '-',
+        { texto: '↻ Girar a la derecha', atajo: 'R', fn: () => girarPilas(90, [p]) },
+        { texto: '↺ Girar a la izquierda', atajo: 'Mayús+R', fn: () => girarPilas(-90, [p]) },
+        { texto: '🔃 Girar 180°', fn: () => girarPilas(180, [p]) },
+        varias ? '-' : null,
+        varias ? { texto: '🍃 Desapilar (una pila por hoja)', fn: () => { selPilas.clear(); selPilas.add(p.id); deshojarSeleccion(); } } : null,
+        varias ? { texto: '⇅ Invertir el orden de las hojas', fn: () => { guardarHistorial(); p.paginas.reverse(); pintar(); } } : null,
+        varias ? { texto: '✂️ Separar por la mitad', fn: () => { guardarHistorial(); pilaNueva(`${p.nombre} - parte 2`, p.paginas.splice(Math.ceil(p.paginas.length / 2)), p); pintar(); } } : null,
+        '-',
+        { texto: '📋 Copiar', atajo: 'Ctrl+C', fn: () => { foco = 'mesa'; copiar(); } },
+        { texto: '✂️ Cortar', atajo: 'Ctrl+X', fn: () => { foco = 'mesa'; cortar(); } },
+        { texto: '📥 Pegar dentro (al final)', desactivado: !portapapeles, fn: () => pegarDentro(p) },
+        { texto: '⧉ Duplicar', atajo: 'Ctrl+D', fn: duplicarPilas },
+        '-',
+        { texto: '💾 Guardar como PDF', atajo: 'Ctrl+S', fn: () => guardar([p.id]) },
+        { texto: '🗑️ Quitar de la mesa', atajo: 'Supr', peligro: true, fn: eliminarPilas },
+      ]);
+    }
+
+    /** Pega lo copiado (hojas o pilas) al final de una pila. */
+    function pegarDentro(p) {
+      if (!portapapeles) return;
+      guardarHistorial();
+      const nuevas = (portapapeles.tipo === 'hojas' ? portapapeles.hojas : portapapeles.pilas.flatMap((q) => q.paginas)).map(copiaHoja);
+      p.paginas.push(...nuevas);
+      abierta = p.id;
+      pintar();
+      avisar(`Se ${nuevas.length === 1 ? 'pegó 1 hoja' : `pegaron ${nuevas.length} hojas`} al final de «${p.nombre}».`, 'info');
+    }
+
+    function menuHojas(x, y) {
+      const s = hojasSel();
+      const p = pilaAbierta();
+      const n = s.length;
+      abrirMenu(x, y, `${plural(n, 'hoja seleccionada', 'hojas seleccionadas')} de «${p.nombre}»`, [
+        { texto: '👁️ Ver en grande', atajo: 'Intro', fn: () => verArchivo(p, p.paginas.indexOf(s[0])) },
+        '-',
+        { texto: '↻ Girar a la derecha', atajo: 'R', fn: () => girarHojas(90) },
+        { texto: '↺ Girar a la izquierda', atajo: 'Mayús+R', fn: () => girarHojas(-90) },
+        { texto: s.every((q) => q.anulada) ? '✅ Quitar anulación' : '🚫 Anular', fn: anularHojas },
+        '-',
+        { texto: '📋 Copiar', atajo: 'Ctrl+C', fn: () => { foco = 'banco'; copiar(); } },
+        { texto: '✂️ Cortar', atajo: 'Ctrl+X', fn: () => { foco = 'banco'; cortar(); } },
+        { texto: '📥 Pegar después', atajo: 'Ctrl+V', desactivado: !portapapeles, fn: () => { foco = 'banco'; pegar(); } },
+        { texto: '⧉ Duplicar', atajo: 'Ctrl+D', fn: duplicarHojas },
+        { texto: '📄 Insertar hoja en blanco después', fn: insertarBlanca },
+        '-',
+        { texto: '📤 Mover a una pila nueva', fn: sacarHojas },
+        { texto: '✂️ Separar la pila aquí', desactivado: p.paginas.indexOf(s[0]) === 0, fn: separarAqui },
+        '-',
+        { texto: '🗑️ Eliminar', atajo: 'Supr', peligro: true, fn: eliminarHojas },
+      ]);
+    }
 
     // ---------------- Vista previa grande (doble clic) ----------------
     function verArchivo(p, inicio = 0) {

@@ -1,6 +1,6 @@
-import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript } from '../util.js?v=202612110224';
-import editar from './editar-pdf.js?v=202612110224';
-import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, panelResultados } from '../ui.js?v=202612110224';
+import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript } from '../util.js?v=202612110231';
+import editar from './editar-pdf.js?v=202612110231';
+import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, panelResultados } from '../ui.js?v=202612110231';
 
 const PDF = '.pdf,application/pdf';
 
