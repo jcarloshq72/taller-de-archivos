@@ -1,5 +1,5 @@
-import { h, nombreBase, cargarFabric, cargarImagen, imagenACanvas, canvasABlob, esHeic } from '../util.js?v=202612110048';
-import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados, alCinta } from '../ui.js?v=202612110048';
+import { h, nombreBase, cargarFabric, cargarImagen, imagenACanvas, canvasABlob, esHeic } from '../util.js?v=202612110111';
+import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados, alCinta } from '../ui.js?v=202612110111';
 
 const IMAGENES = 'image/*,.heic,.heif';
 

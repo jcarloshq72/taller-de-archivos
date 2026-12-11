@@ -7,6 +7,7 @@ Web: https://jcarloshq72.github.io/taller-de-archivos/
 
 ## Herramientas
 
+- **Lienzo de archivos:** pon muchos PDF e imágenes sobre una mesa como pilas de hojas; únelas arrastrando una sobre otra, deshójalas, mueve hojas entre pilas, gira, anula (sello ANULADO), elimina, duplica, inserta hojas en blanco, deshaz/rehaz y guarda cada pila como PDF (o todas en un ZIP).
 - **PDF:** unir, dividir, comprimir, organizar páginas, rotar, editar (todas las páginas seguidas; cambiar o mover el texto original, resaltar, subrayar o tachar por colores, añadir texto, imágenes, firmas y dibujos), numerar páginas, marca de agua.
 - **Seguridad y reparación:** proteger con contraseña, quitar contraseña, censurar datos, recortar márgenes, reparar PDF.
 - **Convertir:** Word a PDF, PDF a Word, imágenes a PDF, PDF a imágenes, PDF a texto, convertir formato de imagen (JPG, PNG, WebP, HEIC).
