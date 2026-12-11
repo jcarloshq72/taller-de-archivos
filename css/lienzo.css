@@ -71,7 +71,7 @@
 .lz-hoja.anulada .lz-img { filter: grayscale(.6) opacity(.75); }
 
 /* Hojas de la pila abierta */
-.lz-banco { display: flex; flex-direction: column; min-height: 0; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 8px 12px 6px; box-shadow: var(--sombra); }
+.lz-banco { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 8px 12px 6px; box-shadow: var(--sombra); }
 .lz-banco.vacio .lz-banco-herr { display: none; }
 .lz-banco.vacio h3 { font-weight: 400; color: var(--tinta-suave); }
 .lz-banco-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
@@ -104,4 +104,18 @@
   .lz-tam { display: none; }
   .lz-visor-titulo { max-width: 60vw; }
   .lz-visor-paginas { padding: 10px; }
+}
+
+/* Mientras se arrastra una pila: el panel de hojas muestra claramente que se puede soltar ahí */
+.lz.pila-en-vuelo .lz-banco::after {
+  content: attr(data-pista); position: absolute; inset: 44px 10px 8px; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 10px; border: 3px dashed #b9aa95; border-radius: 12px; background: rgba(251, 247, 241, .82); color: var(--tinta-suave);
+  font-weight: 700; font-size: 1.05rem; pointer-events: none; z-index: 5;
+}
+.lz.pila-en-vuelo .lz-banco.destino::after { border-color: var(--verde); background: rgba(46, 139, 110, .14); color: #1f6b53; }
+.lz.pila-en-vuelo .lz-banco.destino { border-color: var(--verde); }
+.lz-pila.moviendo.fuera { opacity: .3; }
+.lz-etiqueta-arrastre {
+  position: fixed; z-index: 70; pointer-events: none; background: var(--tinta); color: #fff; font-size: .85rem; font-weight: 600;
+  padding: 6px 10px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.25); white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
 }
