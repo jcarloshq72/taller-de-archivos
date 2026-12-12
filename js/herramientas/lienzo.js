@@ -1,9 +1,9 @@
 // Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
 // copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612110257';
-import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612110257';
-import { abrirEditorPdf } from './editar-pdf.js?v=202612110257';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612121500';
+import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612121500';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612121500';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = [595.28, 841.89];
@@ -26,6 +26,7 @@ const ayuda = h('div', {},
     h('li', {}, h('b', {}, 'Mesa: '), 'arrastra las pilas a donde quieras. Suelta una pila sobre otra para unirlas. Clic: abrir · Ctrl/Mayús+clic: elegir varias · doble clic: ver en grande · doble clic en el nombre: renombrar.'),
     h('li', {}, h('b', {}, 'Hojas: '), 'arrástralas para ordenarlas, o suéltalas sobre otra pila (o en un hueco de la mesa para crear una pila nueva). Doble clic: ver en grande.'),
     h('li', {}, h('b', {}, 'Atajos: '), 'Ctrl+Z deshacer · Ctrl+Y rehacer · Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar (también imágenes copiadas) · Ctrl+D duplicar · Ctrl+A todo · Supr eliminar · R / Mayús+R girar · Ctrl+E editar · Ctrl+S guardar · F2 renombrar · Intro ver en grande · H minimizar/mostrar hojas · Esc quitar selección.'),
+    h('li', {}, h('b', {}, 'Con tu computadora: '), 'arrastra archivos desde el escritorio o una carpeta a la mesa, o cópialos allí y pégalos aquí con Ctrl+V. Para llevar un archivo a una carpeta, arrastra su nombre (arriba del panel de hojas) fuera del navegador, o guárdalo con Ctrl+S. Al copiar una sola hoja, también puedes pegarla como imagen en otros programas.'),
     h('li', {}, h('b', {}, 'Separador: '), 'arrastra la línea entre la mesa y las hojas para dar más espacio a una u otra. «▾ Minimizar» (o doble clic en la línea) oculta las hojas y la mesa ocupa toda la pantalla.')));
 
 const lienzo = {
@@ -40,6 +41,9 @@ const lienzo = {
       window.removeEventListener('resize', ajustarAlto);
       document.removeEventListener('keydown', teclas);
       document.removeEventListener('paste', alPegar);
+      window.removeEventListener('blur', copiaAjena);
+      document.removeEventListener('copy', copiaAjena);
+      if (pdfListo?.url) URL.revokeObjectURL(pdfListo.url);
       cerrarMenu();
     };
     window.addEventListener('hashchange', alSalir);
@@ -502,9 +506,64 @@ const lienzo = {
     function alPegar(e) {
       if (!activo() || e.target.closest?.('input, textarea, [contenteditable=true]')) return;
       const archivos = [...(e.clipboardData?.files || [])];
-      if (archivos.length) { e.preventDefault(); agregarArchivos(archivos); return; }
-      if (portapapeles) { e.preventDefault(); pegar(); }
+      // Si lo último copiado salió del lienzo (y no se copió nada fuera desde entonces), se pega lo propio;
+      // si no, se pegan los archivos o imágenes copiados en otro programa o en una carpeta del sistema.
+      if (portapapeles && (copiaPropia || !archivos.length)) { e.preventDefault(); pegar(); return; }
+      if (archivos.length) { e.preventDefault(); agregarArchivos(archivos); }
     }
+
+    // ---------------- Portapapeles del sistema ----------------
+    // El navegador solo deja poner texto e imágenes en el portapapeles del sistema, no archivos PDF.
+    // Por eso, al copiar una sola hoja también se copia como imagen (para pegarla en Word, WhatsApp, Paint…).
+    // Para llevar un PDF a una carpeta: arrastrar el nombre del panel de hojas fuera del navegador o guardarlo.
+    let copiaPropia = false;
+    const copiaAjena = () => { copiaPropia = false; };
+    window.addEventListener('blur', copiaAjena);       // al ir a otro programa o carpeta se pudo copiar algo allí
+    document.addEventListener('copy', copiaAjena);     // texto copiado dentro de la página
+    function copiarAlSistema() {
+      if (!portapapeles) return;
+      copiaPropia = true;
+      const lista = portapapeles.tipo === 'hojas' ? portapapeles.hojas : portapapeles.pilas.flatMap((q) => q.paginas);
+      if (lista.length !== 1 || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return;
+      const x = lista[0];
+      const png = dibujarHoja(x.f, x.i, 2000, x.giro).then((cv) => canvasABlob(cv, 'image/png'));
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).catch((err) => console.warn('No se pudo copiar la imagen al portapapeles del sistema', err));
+    }
+
+    // ---------------- Arrastrar el archivo abierto fuera del navegador ----------------
+    // Chrome y Edge permiten soltar un archivo en el escritorio o en una carpeta (formato «DownloadURL»).
+    // El PDF se prepara al pasar el ratón por el nombre, porque al empezar a arrastrar ya tiene que estar listo.
+    let pdfListo = null, sacando = false;
+    const claveDe = (p) => JSON.stringify([p.nombre, p.paginas]);
+    async function prepararSalida() {
+      const p = pilaAbierta();
+      if (!p || pdfListo?.clave === claveDe(p) || pdfListo?.preparando === claveDe(p)) return;
+      const clave = claveDe(p);
+      pdfListo = { preparando: clave };
+      try {
+        const blob = pdfBlob(await pilaAPdf(p, await pdfLib()));
+        if (pdfListo?.preparando !== clave) return;
+        pdfListo = { clave, url: URL.createObjectURL(blob), nombre: `${p.nombre}.pdf` };
+      } catch (err) { console.warn(err); pdfListo = null; }
+    }
+    tituloBanco.draggable = true;
+    tituloBanco.title = 'Arrastra este nombre al escritorio o a una carpeta para guardar ahí el PDF';
+    tituloBanco.addEventListener('pointerenter', prepararSalida);
+    tituloBanco.addEventListener('dragstart', (e) => {
+      e.stopPropagation();
+      const p = pilaAbierta();
+      if (!p || pdfListo?.clave !== claveDe(p)) {
+        e.preventDefault();
+        prepararSalida();
+        avisar('Preparando el PDF… vuelve a arrastrar el nombre en un momento.', 'info');
+        return;
+      }
+      sacando = true;
+      e.dataTransfer.effectAllowed = 'copy';
+      e.dataTransfer.setData('DownloadURL', `application/pdf:${pdfListo.nombre.replace(/:/g, '-')}:${pdfListo.url}`);
+      e.dataTransfer.setData('text/plain', pdfListo.nombre);
+    });
+    tituloBanco.addEventListener('dragend', () => { sacando = false; });
 
     // ---------------- Miniaturas (se dibujan solo cuando se ven) ----------------
     const miniaturas = new Map();   // "fuente:índice" → URL de la imagen
@@ -861,6 +920,7 @@ const lienzo = {
     }
 
     raiz.addEventListener('dragover', (e) => {
+      if (sacando) return;
       const d = destinoDe(e);
       limpiarMarcas();
       if (!d) return;
@@ -870,6 +930,7 @@ const lienzo = {
     });
     raiz.addEventListener('dragleave', (e) => { if (!raiz.contains(e.relatedTarget)) limpiarMarcas(); });
     raiz.addEventListener('drop', (e) => {
+      if (sacando) return;
       const d = destinoDe(e);
       limpiarMarcas();
       if (!d) return;
@@ -992,23 +1053,14 @@ const lienzo = {
           { texto: '↺ Girar a la izquierda', atajo: 'Mayús+R', fn: () => girarPilas(-90) },
           { texto: '🔃 Girar 180°', fn: () => girarPilas(180) },
           '-',
-          { texto: '📋 Copiar', atajo: 'Ctrl+C', fn: () => { foco = 'mesa'; copiar(); } },
-          { texto: '✂️ Cortar', atajo: 'Ctrl+X', fn: () => { foco = 'mesa'; cortar(); } },
-          { texto: '⧉ Duplicar', atajo: 'Ctrl+D', fn: duplicarPilas },
-          '-',
           { texto: '💾 Guardar cada una como PDF (ZIP)', atajo: 'Ctrl+S', fn: () => guardar(sel.map((q) => q.id)) },
           { texto: '📄 Unir y guardar en un solo PDF', fn: () => { unirSeleccion(); guardar([sel[0].id]); } },
-          '-',
-          { texto: '🗑️ Quitar de la mesa', atajo: 'Supr', peligro: true, fn: eliminarPilas },
         ]);
         return;
       }
       const varias = p.paginas.length > 1;
       abrirMenu(x, y, `${p.nombre} · ${plural(p.paginas.length, 'hoja', 'hojas')}`, [
-        { texto: '📂 Abrir sus hojas abajo', fn: () => { abierta = p.id; selHojas.clear(); pintar(); } },
-        { texto: '👁️ Ver en grande', atajo: 'Intro', fn: () => verArchivo(p, 0) },
         { texto: '✏️ Editar', atajo: 'Ctrl+E', fn: () => editarPila(p) },
-        { texto: '🏷️ Renombrar', atajo: 'F2', fn: () => renombrar(p) },
         '-',
         { texto: '↻ Girar a la derecha', atajo: 'R', fn: () => girarPilas(90, [p]) },
         { texto: '↺ Girar a la izquierda', atajo: 'Mayús+R', fn: () => girarPilas(-90, [p]) },
@@ -1016,15 +1068,9 @@ const lienzo = {
         varias ? '-' : null,
         varias ? { texto: '🍃 Desapilar (una pila por hoja)', fn: () => { selPilas.clear(); selPilas.add(p.id); deshojarSeleccion(); } } : null,
         varias ? { texto: '⇅ Invertir el orden de las hojas', fn: () => { guardarHistorial(); p.paginas.reverse(); pintar(); } } : null,
-        varias ? { texto: '✂️ Separar por la mitad', fn: () => { guardarHistorial(); pilaNueva(`${p.nombre} - parte 2`, p.paginas.splice(Math.ceil(p.paginas.length / 2)), p); pintar(); } } : null,
         '-',
-        { texto: '📋 Copiar', atajo: 'Ctrl+C', fn: () => { foco = 'mesa'; copiar(); } },
-        { texto: '✂️ Cortar', atajo: 'Ctrl+X', fn: () => { foco = 'mesa'; cortar(); } },
-        { texto: '📥 Pegar dentro (al final)', desactivado: !portapapeles, fn: () => pegarDentro(p) },
-        { texto: '⧉ Duplicar', atajo: 'Ctrl+D', fn: duplicarPilas },
-        '-',
+        portapapeles ? { texto: '📥 Pegar dentro (al final)', fn: () => pegarDentro(p) } : null,
         { texto: '💾 Guardar como PDF', atajo: 'Ctrl+S', fn: () => guardar([p.id]) },
-        { texto: '🗑️ Quitar de la mesa', atajo: 'Supr', peligro: true, fn: eliminarPilas },
       ]);
     }
 
@@ -1044,22 +1090,15 @@ const lienzo = {
       const p = pilaAbierta();
       const n = s.length;
       abrirMenu(x, y, `${plural(n, 'hoja seleccionada', 'hojas seleccionadas')} de «${p.nombre}»`, [
-        { texto: '👁️ Ver en grande', atajo: 'Intro', fn: () => verArchivo(p, p.paginas.indexOf(s[0])) },
-        '-',
         { texto: '↻ Girar a la derecha', atajo: 'R', fn: () => girarHojas(90) },
         { texto: '↺ Girar a la izquierda', atajo: 'Mayús+R', fn: () => girarHojas(-90) },
         { texto: s.every((q) => q.anulada) ? '✅ Quitar anulación' : '🚫 Anular', fn: anularHojas },
         '-',
-        { texto: '📋 Copiar', atajo: 'Ctrl+C', fn: () => { foco = 'banco'; copiar(); } },
-        { texto: '✂️ Cortar', atajo: 'Ctrl+X', fn: () => { foco = 'banco'; cortar(); } },
-        { texto: '📥 Pegar después', atajo: 'Ctrl+V', desactivado: !portapapeles, fn: () => { foco = 'banco'; pegar(); } },
-        { texto: '⧉ Duplicar', atajo: 'Ctrl+D', fn: duplicarHojas },
+        portapapeles ? { texto: '📥 Pegar después', atajo: 'Ctrl+V', fn: () => { foco = 'banco'; pegar(); } } : null,
         { texto: '📄 Insertar hoja en blanco después', fn: insertarBlanca },
         '-',
         { texto: '📤 Mover a una pila nueva', fn: sacarHojas },
         { texto: '✂️ Separar la pila aquí', desactivado: p.paginas.indexOf(s[0]) === 0, fn: separarAqui },
-        '-',
-        { texto: '🗑️ Eliminar', atajo: 'Supr', peligro: true, fn: eliminarHojas },
       ]);
     }
 
@@ -1172,8 +1211,8 @@ const lienzo = {
       const enHojas = foco === 'banco' && hojasSel().length > 0;
       if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); deshacer(); }
       else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); rehacer(); }
-      else if (ctrl && k === 'c') { if (copiar()) e.preventDefault(); }
-      else if (ctrl && k === 'x') { e.preventDefault(); cortar(); }
+      else if (ctrl && k === 'c') { if (copiar()) { e.preventDefault(); copiarAlSistema(); } }
+      else if (ctrl && k === 'x') { e.preventDefault(); cortar(); copiarAlSistema(); }
       else if (ctrl && k === 'd') { e.preventDefault(); if (enHojas) duplicarHojas(); else duplicarPilas(); }
       else if (ctrl && k === 'm') { e.preventDefault(); unirSeleccion(); }
       else if (ctrl && k === 'e') { e.preventDefault(); editarPila(foco === 'banco' ? pilaAbierta() : pilaPorId([...selPilas].pop() || abierta)); }

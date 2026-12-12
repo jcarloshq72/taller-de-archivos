@@ -145,3 +145,7 @@
 .lz-min { font-weight: 600; }
 .lz.pila-en-vuelo.banco-min .lz-banco::after { inset: 4px; font-size: .9rem; }
 @media (max-width: 600px) { .lz.banco-min { grid-template-rows: 70vh 10px auto; } }
+
+/* El nombre del archivo abierto se puede arrastrar fuera del navegador para guardarlo en una carpeta */
+.lz-banco-cab h3[draggable="true"] { cursor: grab; }
+.lz-banco-cab h3[draggable="true"]:active { cursor: grabbing; }
