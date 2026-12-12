@@ -149,3 +149,10 @@
 /* El nombre del archivo abierto se puede arrastrar fuera del navegador para guardarlo en una carpeta */
 .lz-banco-cab h3[draggable="true"] { cursor: grab; }
 .lz-banco-cab h3[draggable="true"]:active { cursor: grabbing; }
+
+/* Selección por área con el ratón */
+.lz-marco-sel { position: fixed; z-index: 9999; pointer-events: none; border: 1px dashed var(--acento); background: rgba(217, 102, 59, .12); border-radius: 3px; }
+/* Lo cortado queda atenuado hasta que se pega (como en las carpetas) */
+.lz-pila.cortada, .lz-hoja.cortada { opacity: .45; }
+/* Botón «Fijar» del panel de hojas cuando está activo */
+.lz-btn.activo { background: rgba(217, 102, 59, .16); border-color: var(--acento); }
