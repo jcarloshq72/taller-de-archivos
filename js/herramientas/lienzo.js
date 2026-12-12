@@ -1,9 +1,9 @@
 // Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
 // copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612121515';
-import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612121515';
-import { abrirEditorPdf } from './editar-pdf.js?v=202612121515';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612121535';
+import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612121535';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612121535';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = [595.28, 841.89];
@@ -977,6 +977,7 @@ const lienzo = {
       window.addEventListener('pointercancel', soltar);
     }
 
+    let finArrastre = null; // cierra el arrastre nativo en curso
     /** Arrastre de pilas con el ratón usando el arrastrar y soltar del navegador. */
     function arrastreNativo(el, p, mover, soltar, grupoDe, etiqueta) {
       const limpiar = () => {
@@ -991,17 +992,26 @@ const lienzo = {
         ev.dataTransfer.dropEffect = 'move';
         mover(ev);
       };
+      // Al soltar, la pila se vuelve a dibujar y el aviso «dragend» ya no llega a la ventana; por eso las escuchas
+      // se quitan aquí mismo. Si quedaran puestas, el siguiente arrastre repetiría este y duplicaría hojas.
+      const quitarEscuchas = () => {
+        window.removeEventListener('dragover', sobre, true);
+        window.removeEventListener('drop', caer, true);
+        window.removeEventListener('dragend', terminar, true);
+        el.removeEventListener('dragend', terminar);
+        if (finArrastre === quitarEscuchas) finArrastre = null;
+      };
       const caer = (ev) => {
         ev.preventDefault(); ev.stopPropagation();
+        quitarEscuchas();
         cayoDentro = true;
         mover(ev);
         soltar(ev);
       };
       const terminar = () => {
-        window.removeEventListener('dragover', sobre, true);
-        window.removeEventListener('drop', caer, true);
-        window.removeEventListener('dragend', terminar, true);
+        quitarEscuchas();
         if (cayoDentro) return;
+        cayoDentro = true; // solo una vez
         // Se soltó fuera del navegador (o se canceló): las pilas vuelven a su sitio.
         limpiarMarcas();
         etiqueta.remove();
@@ -1022,9 +1032,12 @@ const lienzo = {
         document.body.append(fantasma);
         dt.setDragImage(fantasma, -12, -12);
         setTimeout(() => fantasma.remove(), 0);
+        finArrastre?.(); // por si quedó otro arrastre sin cerrar
+        finArrastre = quitarEscuchas;
         window.addEventListener('dragover', sobre, true);
         window.addEventListener('drop', caer, true);
         window.addEventListener('dragend', terminar, true);
+        el.addEventListener('dragend', terminar);
       };
       window.addEventListener('pointerup', alSoltarSinMover);
       el.addEventListener('dragstart', alEmpezar);

@@ -1,5 +1,5 @@
-import { pdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, cargarMupdf } from '../util.js?v=202612121515';
-import { herramientaEstandar } from '../ui.js?v=202612121515';
+import { pdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, cargarMupdf } from '../util.js?v=202612121535';
+import { herramientaEstandar } from '../ui.js?v=202612121535';
 
 const PDF = '.pdf,application/pdf';
 
