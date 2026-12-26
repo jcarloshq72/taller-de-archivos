@@ -1,10 +1,10 @@
 // Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
 // copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, descargar, zipBlob, esHeic } from '../util.js?v=202612261403';
-import { zonaArchivos, crearEstado, avisar, alCinta } from '../ui.js?v=202612261403';
-import { abrirEditorPdf } from './editar-pdf.js?v=202612261403';
-import { TAMANOS, OPCIONES_HOJA, uniformarHojas } from '../hojas.js?v=202612261403';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, zipBlob, esHeic, estaCifrado } from '../util.js?v=202612261407';
+import { zonaArchivos, crearEstado, avisar, descargar, alCinta } from '../ui.js?v=202612261407';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612261407';
+import { TAMANOS, OPCIONES_HOJA, uniformarHojas } from '../hojas.js?v=202612261407';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
 const A4 = TAMANOS.a4;
@@ -248,6 +248,7 @@ const lienzo = {
       if (esPdf(f)) {
         const bytes = await leer(f);
         const doc = await abrirPdfjs(bytes);
+        if (await estaCifrado(doc)) throw new Error('encrypted');
         fuentes.set(id, { tipo: 'pdf', archivo: f, bytes, doc });
         return { id, n: doc.numPages };
       }
@@ -1507,10 +1508,9 @@ const lienzo = {
           estado.progreso(k / lista.length);
           res.push({ blob: pdfBlob(await pilaAPdf(p, PL)), nombre: `${p.nombre}.pdf` });
         }
-        if (res.length === 1) descargar(res[0].blob, res[0].nombre);
-        else { estado.mensaje('Empaquetando en ZIP…'); descargar(await zipBlob(res), 'lienzo-taller-de-archivos.zip'); }
+        if (res.length === 1) await descargar(res[0].blob, res[0].nombre);
+        else { estado.mensaje('Empaquetando en ZIP…'); await descargar(await zipBlob(res), 'lienzo-taller-de-archivos.zip'); }
         estado.limpiar();
-        avisar(res.length === 1 ? `Listo: se descargó «${res[0].nombre}».` : `Listo: se descargó un ZIP con ${res.length} PDF.`, 'info');
       } catch (e) {
         console.error(e);
         estado.progreso(null);

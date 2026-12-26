@@ -1,5 +1,5 @@
-import { h, nombreBase, cargarFabric, cargarImagen, imagenACanvas, canvasABlob, esHeic } from '../util.js?v=202612261403';
-import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados, alCinta } from '../ui.js?v=202612261403';
+import { h, nombreBase, cargarFabric, cargarImagen, imagenACanvas, canvasABlob, esHeic } from '../util.js?v=202612261407';
+import { herramientaEstandar, zonaArchivos, crearEstado, mostrarResultados, alCinta } from '../ui.js?v=202612261407';
 
 const IMAGENES = 'image/*,.heic,.heif';
 
@@ -248,13 +248,15 @@ const editor = {
       function borrarSel() { lienzo.getActiveObjects().forEach((o) => lienzo.remove(o)); lienzo.discardActiveObject(); lienzo.requestRenderAll(); }
 
       async function exportar() {
-        const plano = aplanar();
-        const fmt = formato.value;
-        let salida = plano;
-        if (fmt === 'jpeg') salida = imagenACanvas(plano, plano.width, plano.height, '#fff');
-        const blob = await canvasABlob(salida, 'image/' + fmt, 0.92);
-        resultados.replaceChildren(panelResultados([{ blob, nombre: `${nombreBase(f.name)}-editada.${EXT[fmt]}` }]));
-        resultados.scrollIntoView({ behavior: 'smooth' });
+        estado.mensaje('Guardando…');
+        try {
+          const plano = aplanar();
+          const fmt = formato.value;
+          const salida = fmt === 'jpeg' ? imagenACanvas(plano, plano.width, plano.height, '#fff') : plano;
+          const blob = await canvasABlob(salida, 'image/' + fmt, 0.92);
+          estado.limpiar();
+          mostrarResultados(resultados, [{ blob, nombre: `${nombreBase(f.name)}-editada.${EXT[fmt]}` }]);
+        } catch (e) { console.error(e); estado.mensaje('⚠️ ' + e.message, true); }
       }
 
       estado.limpiar();

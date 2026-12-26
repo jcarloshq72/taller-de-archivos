@@ -1,5 +1,5 @@
 // Componentes de interfaz reutilizables: zona para soltar archivos, lista, opciones y resultados.
-import { h, tamano, descargar, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612261403';
+import { h, tamano, entregarArchivo, descargarConEnlace, abrirPdfLib, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612261407';
 
 // Archivos soltados sobre una tarjeta de la portada: los recoge la primera zona que se monte.
 let pendientes = null;
@@ -11,6 +11,41 @@ export function avisar(texto, tipo = 'error') {
   const t = h('div', { class: `toast ${tipo}`, role: 'alert' }, texto, h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Cerrar', onclick: () => t.remove() }, '✕'));
   document.body.append(t);
   setTimeout(() => t.remove(), 6000);
+}
+
+/** Descarga un archivo y lo confirma en pantalla, con otra vía por si el navegador no lo guardó. */
+export async function descargar(blob, nombre) {
+  const resultado = await entregarArchivo(blob, nombre);
+  document.querySelector('.toast')?.remove();
+  if (resultado === 'compartido' || resultado === 'cancelado') return;
+  const t = h('div', { class: 'toast info descarga', role: 'status', style: `top:${document.querySelector('.cabecera').getBoundingClientRect().bottom + 10}px` },
+    h('span', {}, resultado === 'pulsar' ? `«${nombre}» está listo.` : `«${nombre}» se envió a tus descargas. ¿No aparece?`),
+    h('button', { type: 'button', class: 'boton peque', onclick: () => { t.remove(); resultado === 'pulsar' ? descargar(blob, nombre) : guardarComo(blob, nombre); } },
+      resultado === 'pulsar' ? '⬇️ Guardar' : window.showSaveFilePicker ? 'Elegir dónde guardarlo' : 'Reintentar'),
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Cerrar', onclick: () => t.remove() }, '✕'));
+  document.body.append(t);
+  if (resultado !== 'pulsar') setTimeout(() => t.remove(), 12_000);
+}
+
+/** Segunda vía: el diálogo «Guardar como» del sistema (Chrome y Edge), que no pasa por el gestor de descargas. */
+async function guardarComo(blob, nombre) {
+  if (!window.showSaveFilePicker) { descargarConEnlace(blob, nombre); return; }
+  try {
+    const destino = await (await window.showSaveFilePicker({ suggestedName: nombre })).createWritable();
+    await destino.write(blob);
+    await destino.close();
+    avisar(`Guardado: «${nombre}».`, 'info');
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    console.error(e);
+    avisar(`No se pudo guardar «${nombre}»: ${e.message}`);
+  }
+}
+
+/** Pone el panel de resultados y lo lleva a la vista, para que el botón de descarga no quede fuera de la pantalla. */
+export function mostrarResultados(cont, resultados) {
+  cont.replaceChildren(panelResultados(resultados));
+  cont.scrollIntoView({ behavior: 'smooth', block: resultados.length > 3 ? 'start' : 'center' });
 }
 
 /** Zona para arrastrar o elegir archivos. */
@@ -110,7 +145,7 @@ export function panelResultados(resultados) {
     acciones.append(h('button', {
       class: 'boton', onclick: async (e) => {
         e.target.disabled = true;
-        try { descargar(await zipBlob(resultados), 'taller-de-archivos.zip'); } finally { e.target.disabled = false; }
+        try { await descargar(await zipBlob(resultados), 'taller-de-archivos.zip'); } catch (err) { console.error(err); avisar('No se pudo crear el ZIP. Descarga los archivos uno por uno.'); } finally { e.target.disabled = false; }
       },
     }, '⬇️ Descargar todo (ZIP)'));
   } else if (resultados.length === 1) {
@@ -149,8 +184,8 @@ async function miniatura(f) {
 async function aplicarGiro(f) {
   if (!f._giro) return f;
   if (esPdf(f)) {
-    const { PDFDocument, degrees } = await pdfLib();
-    const doc = await PDFDocument.load(await leer(f));
+    const { degrees } = await pdfLib();
+    const doc = await abrirPdfLib(f);
     doc.getPages().forEach((p) => p.setRotation(degrees((p.getRotation().angle + f._giro) % 360)));
     return new File([await doc.save()], f.name, { type: 'application/pdf' });
   }
@@ -280,8 +315,7 @@ export function herramientaEstandar(cont, cfg) {
       const res = await cfg.ejecutar(listos, opciones, estado);
       estado.limpiar();
       if (res?.length) {
-        resultadosCont.replaceChildren(panelResultados(res));
-        resultadosCont.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        mostrarResultados(resultadosCont, res);
       }
     } catch (e) {
       console.error(e);

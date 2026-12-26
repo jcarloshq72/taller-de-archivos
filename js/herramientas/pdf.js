@@ -1,7 +1,7 @@
-import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript } from '../util.js?v=202612261403';
-import editar from './editar-pdf.js?v=202612261403';
-import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, panelResultados } from '../ui.js?v=202612261403';
-import { OPCIONES_HOJA, uniformarHojas } from '../hojas.js?v=202612261403';
+import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript, estaCifrado, mensajeCifrado } from '../util.js?v=202612261407';
+import editar from './editar-pdf.js?v=202612261407';
+import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, mostrarResultados } from '../ui.js?v=202612261407';
+import { OPCIONES_HOJA, uniformarHojas } from '../hojas.js?v=202612261407';
 
 const PDF = '.pdf,application/pdf';
 
@@ -118,6 +118,7 @@ const organizar = {
       const bytes = await leer(f);
       let pdf;
       try { pdf = await abrirPdfjs(bytes); } catch { estado.mensaje('⚠️ No se pudo abrir el PDF.', true); return; }
+      if (await estaCifrado(pdf)) { estado.mensaje('⚠️ ' + mensajeCifrado(f.name), true); return; }
       zona.classList.add('oculto');
       const rejilla = h('div', { class: 'miniaturas' });
       const resultados = h('div');
@@ -152,6 +153,7 @@ const organizar = {
         const minis = [...rejilla.children];
         if (!minis.length) { estado.mensaje('No queda ninguna página.', true); return; }
         guardar.disabled = true;
+        estado.mensaje('Guardando…');
         try {
           const { PDFDocument, degrees } = await pdfLib();
           const orig = await PDFDocument.load(bytes);
@@ -161,7 +163,9 @@ const organizar = {
             if (minis[i]._giro) p.setRotation(degrees((p.getRotation().angle + minis[i]._giro) % 360));
             nuevo.addPage(p);
           });
-          resultados.replaceChildren(panelResultados([{ blob: pdfBlob(await nuevo.save()), nombre: `${nombreBase(f.name)}-organizado.pdf` }]));
+          const blob = pdfBlob(await nuevo.save());
+          estado.limpiar();
+          mostrarResultados(resultados, [{ blob, nombre: `${nombreBase(f.name)}-organizado.pdf` }]);
         } catch (e) {
           estado.mensaje('⚠️ ' + e.message, true);
         } finally { guardar.disabled = false; }
