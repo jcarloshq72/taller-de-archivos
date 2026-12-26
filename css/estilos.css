@@ -97,6 +97,9 @@ main.portada-ancha { max-width: none; padding-left: 24px; padding-right: 24px; }
 }
 .toast.info { background: #e9f4ef; color: #1f6b53; border-color: #bfe0d3; }
 .toast .boton { flex: none; }
+/* Confirmación de descarga: arriba, para no tapar los demás botones de descargar */
+.toast.descarga { bottom: auto; width: max-content; }
+@media (max-width: 600px) { .toast.descarga { width: calc(100% - 24px); flex-wrap: wrap; } .toast.descarga span { flex: 1 1 100%; overflow-wrap: anywhere; } .toast.descarga .boton { margin-right: auto; } }
 .toast .icon-btn { color: inherit; flex: none; }
 
 /* Vista de herramienta */

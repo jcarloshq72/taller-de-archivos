@@ -1,12 +1,13 @@
 // Lienzo de archivos: una mesa donde cada archivo es una pila de hojas que se puede mover libremente.
 // Se pueden unir pilas, deshojarlas, mover hojas de una pila a otra, girarlas, anularlas, eliminarlas,
 // copiarlas y pegarlas, verlas en grande, editarlas con el editor de PDF y guardarlas. Todo en el navegador.
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, zipBlob, esHeic, estaCifrado } from '../util.js?v=202612261403';
-import { zonaArchivos, crearEstado, avisar, descargar, alCinta } from '../ui.js?v=202612261403';
-import { abrirEditorPdf } from './editar-pdf.js?v=202612261403';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarImagen, imagenACanvas, canvasABlob, zipBlob, esHeic, estaCifrado } from '../util.js?v=202612261407';
+import { zonaArchivos, crearEstado, avisar, descargar, alCinta } from '../ui.js?v=202612261407';
+import { abrirEditorPdf } from './editar-pdf.js?v=202612261407';
+import { TAMANOS, OPCIONES_HOJA, uniformarHojas } from '../hojas.js?v=202612261407';
 
 const ACEPTA = '.pdf,application/pdf,image/*,.heic,.heif';
-const A4 = [595.28, 841.89];
+const A4 = TAMANOS.a4;
 const esPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 const esImagen = (f) => f.type.startsWith('image/') || esHeic(f) || /\.(jpe?g|png|webp|gif|bmp|avif|svg)$/i.test(f.name);
 const plural = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
@@ -85,6 +86,10 @@ const lienzo = {
       guardarTodo: b('⬇️ Guardar todo', 'Descargar todas las pilas (una sola: PDF; varias: ZIP con un PDF por pila)', () => guardar(ordenLectura().map((p) => p.id)), 'primario'),
     };
     const tam = h('input', { type: 'range', min: 90, max: 260, step: 10, value: 140, title: 'Tamaño de las miniaturas', oninput: cambiarTamano });
+    // Tamaño de todas las hojas al descargar (se recuerda para la próxima vez).
+    const medidaHoja = h('select', { class: 'lz-hoja-tam', 'aria-label': 'Tamaño de las hojas al descargar', title: 'Al descargar, todas las hojas salen de este tamaño. Cada una sigue vertical u horizontal, como la dejaste.', onchange: () => { try { localStorage.setItem('lienzo-hoja', medidaHoja.value); } catch { /* sin almacenamiento */ } } },
+      OPCIONES_HOJA.map(([v, t]) => h('option', { value: v }, v === 'original' ? t : `Hoja ${t}`)));
+    try { const v = localStorage.getItem('lienzo-hoja'); if (OPCIONES_HOJA.some(([o]) => o === v)) medidaHoja.value = v; } catch { /* sin almacenamiento */ }
     const barra = h('div', { class: 'barra-herr lz-barra', role: 'toolbar', 'aria-label': 'Herramientas del lienzo' },
       btn.anadir, entrada, h('span', { class: 'sep' }),
       btn.deshacer, btn.rehacer, h('span', { class: 'sep' }),
@@ -112,7 +117,7 @@ const lienzo = {
     const btnMin = h('button', { type: 'button', class: 'lz-btn lz-min', onclick: () => minimizarBanco() });
     const banco = h('section', { class: 'lz-banco' },
       h('div', { class: 'lz-banco-cab' }, tituloBanco,
-        h('div', { class: 'lz-banco-herr' }, btnMin, bb.fijar, h('span', { class: 'sep' }), bb.anular, bb.sacar, bb.separar, bb.blanca, bb.invertir, h('span', { class: 'sep' }), bb.guardar)),
+        h('div', { class: 'lz-banco-herr' }, btnMin, bb.fijar, h('span', { class: 'sep' }), bb.anular, bb.sacar, bb.separar, bb.blanca, bb.invertir, h('span', { class: 'sep' }), medidaHoja, bb.guardar)),
       hojas);
 
     const raiz = h('div', { class: 'lz', style: '--tam:140px' }, mesa, separador, banco);
@@ -1341,7 +1346,7 @@ const lienzo = {
       estado.mensaje('Preparando el archivo para editarlo…');
       let archivo;
       try {
-        archivo = new File([await pilaAPdf(p, await pdfLib())], `${p.nombre}.pdf`, { type: 'application/pdf' });
+        archivo = new File([await pilaAPdf(p, await pdfLib(), 'original')], `${p.nombre}.pdf`, { type: 'application/pdf' });
       } catch (e) { estado.mensaje('⚠️ ' + e.message, true); return; }
       estado.limpiar();
       const editorEstado = crearEstado();
@@ -1416,7 +1421,8 @@ const lienzo = {
     }
 
     // ---------------- Guardar ----------------
-    async function pilaAPdf(p, PL) {
+    /** Crea el PDF de una pila con todas las hojas del tamaño elegido («original»: cada una con el suyo). */
+    async function pilaAPdf(p, PL, tamHoja = medidaHoja.value) {
       const { PDFDocument, degrees, rgb, StandardFonts } = PL;
       const doc = await PDFDocument.create();
       const origenes = new Map();
@@ -1432,7 +1438,7 @@ const lienzo = {
         const pags = await doc.copyPages(orig, unicos);
         copiadas.set(fid, new Map(unicos.map((i, k) => [i, pags[k]])));
       }
-      let fuenteSello = null;
+      const anuladas = [];
       for (const x of p.paginas) {
         const f = fuentes.get(x.f);
         let pag;
@@ -1453,10 +1459,12 @@ const lienzo = {
           pag = doc.addPage(A4);
         }
         if (x.giro) pag.setRotation(degrees((pag.getRotation().angle + x.giro) % 360));
-        if (x.anulada) {
-          fuenteSello ??= await doc.embedFont(StandardFonts.HelveticaBold);
-          sellarAnulada(pag, fuenteSello, { degrees, rgb });
-        }
+        if (x.anulada) anuladas.push(pag);
+      }
+      await uniformarHojas(doc, PL, tamHoja);
+      if (anuladas.length) {
+        const fuenteSello = await doc.embedFont(StandardFonts.HelveticaBold);
+        anuladas.forEach((pag) => sellarAnulada(pag, fuenteSello, { degrees, rgb }));
       }
       return doc.save();
     }

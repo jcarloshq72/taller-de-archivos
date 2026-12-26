@@ -16,6 +16,7 @@
 .lz-hueco { flex: 1; }
 .lz-tam { display: inline-flex; align-items: center; gap: 4px; font-size: .9rem; }
 .lz-tam input { width: 90px; }
+.lz-hoja-tam { padding: 5px 4px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; }
 
 /* Toda la pantalla: mesa arriba, separador y hojas abajo */
 .lz { display: grid; grid-template-rows: var(--alto-mesa, 48%) 10px minmax(0, 1fr); height: calc(100vh - 140px); min-height: 420px; }

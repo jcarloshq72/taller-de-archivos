@@ -1,6 +1,7 @@
-import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript, estaCifrado, mensajeCifrado } from '../util.js?v=202612261403';
-import editar from './editar-pdf.js?v=202612261403';
-import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, mostrarResultados } from '../ui.js?v=202612261403';
+import { h, pdfLib, abrirPdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, parseRangos, hexARgb, cargarScript, estaCifrado, mensajeCifrado } from '../util.js?v=202612261407';
+import editar from './editar-pdf.js?v=202612261407';
+import { herramientaEstandar, zonaArchivos, crearEstado, hacerOrdenable, mostrarResultados } from '../ui.js?v=202612261407';
+import { OPCIONES_HOJA, uniformarHojas } from '../hojas.js?v=202612261407';
 
 const PDF = '.pdf,application/pdf';
 
@@ -10,8 +11,13 @@ const unir = {
   desc: 'Junta varios PDF en uno solo, en el orden que quieras.',
   montar: (c) => herramientaEstandar(c, {
     accept: PDF, multiple: true, ordenable: true, minimo: 2, boton: 'Unir PDF',
-    async ejecutar(archivos, _o, estado) {
-      const { PDFDocument } = await pdfLib();
+    opciones: `
+      <label>Tamaño de las hojas
+        <select name="hoja">${OPCIONES_HOJA.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+        <span class="ayuda">Todas las hojas salen de este tamaño; cada una sigue vertical u horizontal, como estaba.</span></label>`,
+    async ejecutar(archivos, o, estado) {
+      const PL = await pdfLib();
+      const { PDFDocument } = PL;
       const salida = await PDFDocument.create();
       for (const [i, f] of archivos.entries()) {
         estado.mensaje(`Uniendo ${i + 1} de ${archivos.length}…`);
@@ -20,6 +26,7 @@ const unir = {
         const paginas = await salida.copyPages(doc, doc.getPageIndices());
         paginas.forEach((p) => salida.addPage(p));
       }
+      await uniformarHojas(salida, PL, o.hoja);
       return [{ blob: pdfBlob(await salida.save()), nombre: 'unido.pdf' }];
     },
   }),

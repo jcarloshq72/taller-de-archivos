@@ -1,5 +1,5 @@
 // Componentes de interfaz reutilizables: zona para soltar archivos, lista, opciones y resultados.
-import { h, tamano, entregarArchivo, descargarConEnlace, abrirPdfLib, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612261403';
+import { h, tamano, entregarArchivo, descargarConEnlace, abrirPdfLib, zipBlob, abrirPdfjs, renderPagina, leer, cargarImagen, imagenACanvas, extension, pdfLib, canvasABlob, esHeic } from './util.js?v=202612261407';
 
 // Archivos soltados sobre una tarjeta de la portada: los recoge la primera zona que se monte.
 let pendientes = null;
@@ -18,7 +18,7 @@ export async function descargar(blob, nombre) {
   const resultado = await entregarArchivo(blob, nombre);
   document.querySelector('.toast')?.remove();
   if (resultado === 'compartido' || resultado === 'cancelado') return;
-  const t = h('div', { class: 'toast info', role: 'status' },
+  const t = h('div', { class: 'toast info descarga', role: 'status', style: `top:${document.querySelector('.cabecera').getBoundingClientRect().bottom + 10}px` },
     h('span', {}, resultado === 'pulsar' ? `«${nombre}» está listo.` : `«${nombre}» se envió a tus descargas. ¿No aparece?`),
     h('button', { type: 'button', class: 'boton peque', onclick: () => { t.remove(); resultado === 'pulsar' ? descargar(blob, nombre) : guardarComo(blob, nombre); } },
       resultado === 'pulsar' ? '⬇️ Guardar' : window.showSaveFilePicker ? 'Elegir dónde guardarlo' : 'Reintentar'),

@@ -1,13 +1,12 @@
-import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarScript, cargarImagen, imagenACanvas, canvasABlob, parseRangos } from '../util.js?v=202612261403';
-import { herramientaEstandar } from '../ui.js?v=202612261403';
+import { h, pdfLib, abrirPdfjs, renderPagina, leer, nombreBase, pdfBlob, cargarScript, cargarImagen, imagenACanvas, canvasABlob, parseRangos } from '../util.js?v=202612261407';
+import { herramientaEstandar } from '../ui.js?v=202612261407';
+import { TAMANOS } from '../hojas.js?v=202612261407';
 
 const PDF = '.pdf,application/pdf';
 const IMAGENES = 'image/*,.heic,.heif';
 const WORD = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 // ---------------- Imágenes a PDF ----------------
-const TAMANOS = { a4: [595.28, 841.89], carta: [612, 792], oficio: [612, 1008] };
-
 const imagenAPdf = {
   id: 'imagen-a-pdf', acepta: IMAGENES, varios: true, icono: '🖼️', titulo: 'Imágenes a PDF', claves: 'jpg png foto heic convertir',
   desc: 'Convierte fotos JPG, PNG, WebP o HEIC del móvil en un PDF.',
