@@ -1,8 +1,8 @@
 // Editor de PDF: todas las páginas seguidas (se baja con la rueda del ratón), edición del texto original,
 // mover líneas de texto, resaltar/subrayar/tachar por colores y añadir textos, imágenes, recuadros y dibujos.
-import { h, pdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, hexARgb, cargarFabric, cargarMupdf, cargarImagen, imagenACanvas } from '../util.js?v=202612121535';
-import { extraerLineas, aplicarEdiciones, aplicarResaltes } from '../pdf-texto.js?v=202612121535';
-import { zonaArchivos, crearEstado, panelResultados } from '../ui.js?v=202612121535';
+import { h, pdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, hexARgb, cargarFabric, cargarMupdf, cargarImagen, imagenACanvas, estaCifrado, mensajeCifrado } from '../util.js?v=202612261403';
+import { extraerLineas, aplicarEdiciones, aplicarResaltes } from '../pdf-texto.js?v=202612261403';
+import { zonaArchivos, crearEstado, panelResultados } from '../ui.js?v=202612261403';
 
 const PDF = '.pdf,application/pdf';
 
@@ -73,6 +73,7 @@ export async function abrirEditorPdf(area, f, { estado = crearEstado(), alAbrir,
     pdf = await abrirPdfjs(bytes);
     docMu = mupdf.Document.openDocument(bytes, 'application/pdf');
   } catch { estado.mensaje('⚠️ No se pudo abrir el PDF (¿está protegido con contraseña?).', true); return false; }
+  if (await estaCifrado(pdf)) { estado.mensaje('⚠️ ' + mensajeCifrado(f.name), true); return false; }
   alAbrir?.();
   const N = pdf.numPages;
   // Escala para que la página quepa a lo ancho (máximo 1,5); el dibujo usa la densidad real de la pantalla para verse nítido.

@@ -1,5 +1,5 @@
-import { pdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, cargarMupdf } from '../util.js?v=202612121535';
-import { herramientaEstandar } from '../ui.js?v=202612121535';
+import { abrirPdfLib, abrirPdfjs, leer, nombreBase, pdfBlob, cargarMupdf } from '../util.js?v=202612261403';
+import { herramientaEstandar } from '../ui.js?v=202612261403';
 
 const PDF = '.pdf,application/pdf';
 
@@ -122,9 +122,8 @@ const recortar = {
       <label>Izquierda (mm) <input type="number" name="izq" value="10" min="0"></label>
       <label>Derecha (mm) <input type="number" name="der" value="10" min="0"></label>`,
     async ejecutar([f], o, estado) {
-      const { PDFDocument } = await pdfLib();
       const bytes = await leer(f);
-      const doc = await PDFDocument.load(bytes);
+      const doc = await abrirPdfLib(f);
       const pdf = o.modo === 'auto' ? await abrirPdfjs(bytes) : null;
       for (const [i, p] of doc.getPages().entries()) {
         estado.mensaje(`página ${i + 1} de ${doc.getPageCount()}…`);

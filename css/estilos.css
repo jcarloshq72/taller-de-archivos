@@ -91,11 +91,12 @@ main.portada-ancha { max-width: none; padding-left: 24px; padding-right: 24px; }
 
 /* Avisos flotantes */
 .toast {
-  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 50; max-width: min(560px, calc(100% - 24px));
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 70; max-width: min(560px, calc(100% - 24px));
   display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 16px; border-radius: 12px; font-size: .92rem;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .18); background: #fdecea; color: #8c1d18; border: 1px solid #f3c2bd;
 }
 .toast.info { background: #e9f4ef; color: #1f6b53; border-color: #bfe0d3; }
+.toast .boton { flex: none; }
 .toast .icon-btn { color: inherit; flex: none; }
 
 /* Vista de herramienta */

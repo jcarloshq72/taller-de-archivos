@@ -89,7 +89,7 @@ export async function abrirPdfLib(archivo) {
   try {
     return await PDFDocument.load(bytes, { ignoreEncryption: false });
   } catch (e) {
-    if (/encrypt/i.test(e.message)) throw new Error(`"${archivo.name}" está protegido con contraseña.`);
+    if (/encrypt/i.test(e.message)) throw new Error(mensajeCifrado(archivo.name));
     throw new Error(`"${archivo.name}" no parece un PDF válido.`);
   }
 }
@@ -105,14 +105,45 @@ export function tamano(b) {
   return (b / 1024 / 1024).toFixed(2) + ' MB';
 }
 
-export function descargar(blob, nombre) {
+const esIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/** Descarga clásica: un enlace con «download» que se pulsa solo. */
+export function descargarConEnlace(blob, nombre) {
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: nombre });
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  // Margen amplio: algunos navegadores preguntan antes de guardar y siguen necesitando la dirección.
+  setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
 }
+
+/**
+ * Entrega el archivo al usuario. En iPhone y iPad se abre el menú Compartir («Guardar en Archivos»), porque
+ * varios navegadores de iOS ignoran la descarga por enlace sin avisar. En los demás, descarga normal.
+ * Devuelve 'enlace', 'compartido', 'cancelado' o 'pulsar' (iOS exige otro toque para abrir el menú).
+ */
+export async function entregarArchivo(blob, nombre) {
+  if (esIOS() && navigator.canShare) {
+    const archivo = new File([blob], nombre, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare({ files: [archivo] })) {
+      try {
+        await navigator.share({ files: [archivo] });
+        return 'compartido';
+      } catch (e) {
+        if (e.name === 'AbortError') return 'cancelado';
+        if (e.name === 'NotAllowedError') return 'pulsar';
+        console.warn('No se pudo compartir; se descarga con enlace', e);
+      }
+    }
+  }
+  descargarConEnlace(blob, nombre);
+  return 'enlace';
+}
+
+/** pdf-lib no puede guardar PDF cifrados, aunque se abran sin pedir contraseña (p. ej. con impresión restringida). */
+export const mensajeCifrado = (nombre) => `«${nombre}» tiene contraseña o restricciones y no se puede guardar así. Pásalo primero por la herramienta «Quitar contraseña».`;
+export const estaCifrado = async (pdf) => !!(await pdf.getMetadata()).info?.EncryptFilterName;
 
 export const pdfBlob = (bytes) => new Blob([bytes], { type: 'application/pdf' });
 

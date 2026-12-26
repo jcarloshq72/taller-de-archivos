@@ -1,6 +1,6 @@
-import { h, nombreBase, extension, cargarScript, descargar, leer } from '../util.js?v=202612121535';
-import { herramientaEstandar, zonaArchivos, crearEstado, panelResultados, alCinta } from '../ui.js?v=202612121535';
-import { docxAHtml, hojaParaPdf, htmlAPdf } from './convertir.js?v=202612121535';
+import { h, nombreBase, extension, cargarScript, leer } from '../util.js?v=202612261403';
+import { herramientaEstandar, zonaArchivos, crearEstado, descargar, mostrarResultados, alCinta } from '../ui.js?v=202612261403';
+import { docxAHtml, hojaParaPdf, htmlAPdf } from './convertir.js?v=202612261403';
 
 const TEXTO = '.txt,.csv,.tsv,.json,.md,.html,.htm,.xml,.css,.js,.log,.ini,.yml,.yaml,.srt,text/*';
 const ZIP = '.zip,application/zip,application/x-zip-compressed';
@@ -59,8 +59,7 @@ const editarWord = {
           const contenido = hoja.innerHTML;
           const blob = tipo === 'pdf' ? await htmlAPdf(hojaParaPdf(contenido)) : await htmlADocx(contenido);
           estado.limpiar();
-          resultados.replaceChildren(panelResultados([{ blob, nombre: `${nombre}.${tipo}` }]));
-          resultados.scrollIntoView({ behavior: 'smooth' });
+          mostrarResultados(resultados, [{ blob, nombre: `${nombre}.${tipo}` }]);
         } catch (e) { console.error(e); estado.mensaje('⚠️ ' + e.message, true); }
       };
       area.replaceChildren(h('div', { 'data-sin-guardar': 'si' },
